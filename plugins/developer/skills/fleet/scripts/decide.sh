@@ -4,6 +4,7 @@
 #   decide.sh                                              the open questions, the open escalations as a table
 #   decide.sh <team/lead | team> <escalation id>           decide it with the recommended option, or park what is the human's
 #   decide.sh <team/lead | team> <escalation id> --answer "<text>"   the owner's answer: the lead is told, the question is closed
+#   decide.sh <team/lead | team> <escalation id> --show    the whole of one question, open or closed: question, options, decision
 #
 # A question never waits for a human. For an open escalation this takes the first option (leads put their recommendation
 # first), then: tells the lead the decision (it can be overruled, and the lead says so if it is), resolves the escalation with
@@ -15,15 +16,17 @@
 # escalation stays open and is marked parked (`registry.sh park-esc`; retire and next leave it, only `resolve` closes it), so
 # status, "Waiting on you" and the morning report show it with its full question until the owner answers, tick reminds
 # every parked_remind_hours, and one push goes out. Nothing human-only is ever approved. Prints one line:
-# `Decided <name>: <question> → <option>.` or `Parked <name> <id> <sev>: <full question>. Recommended: <option>. Needs you:
-# fleet decide <name> <id> --answer "<your answer>".` (a second decide: `Already parked ...`). Orchestrator only.
+# `Decided <name> <id> on <PR url>.` (no ` on ...` without a PR) or `Parked <name> <id> <sev>: <full question>. Recommended:
+# <option>. Needs you: fleet decide <name> <id> --answer "<your answer>".` (a second decide: `Already parked ...`). A decision's
+# line is short on purpose: the question and the option taken stay in the registry, and `--show` prints them when the owner
+# asks. Orchestrator only.
 # Command: Decide a lead's escalation with the recommended option, or park what is the human's · e.g. fleet decide build-api 20261029T100000Z-1
 set -euo pipefail
 . "$(dirname "$0")/common.sh"
 [ -z "${FLEET_ROLE:-}" ] || die "decide is the Orchestrator's; an agent (FLEET_ROLE=$FLEET_ROLE) may not run it"
 registry="$FLEET_SCRIPTS/registry.sh"
 
-usage="usage: decide.sh [<team/lead | team> <escalation id> [--answer \"<text>\"]]"
+usage="usage: decide.sh [<team/lead | team> <escalation id> [--answer \"<text>\" | --show]]"
 if [ $# = 0 ]; then render_escalations "$("$registry" escalations --open)"; exit 0; fi
 who="${1:?$usage}"; id="${2:?$usage}"
 if [ "${3:-}" = --answer ]; then
@@ -37,6 +40,16 @@ if [ "${3:-}" = --answer ]; then
   printf 'Answered %s %s: %s\n' "$name" "$id" "$ans"
   exit 0
 fi
+if [ "${3:-}" = --show ]; then
+  [ $# = 3 ] || die "$usage"
+  esc="$("$registry" escalations | jq -c --arg w "$who" --arg i "$id" '[.[] | select((.name == $w or .team == $w or (.name | startswith($w + "/"))) and .id == $i)] | first // empty')"
+  [ -n "$esc" ] || die "no escalation $id for $who" "Run fleet decide"
+  jq -r '"\(.severity // "P1") \(.name) \(.id): \(if .resolved_at != null then "decided" elif .parked == true then "parked for the owner" else "open" end)",
+    "Question: \(.message // "")",
+    (if ((.options // []) | length) > 0 then "Options: \(.options | join(" · "))" else empty end),
+    (if .resolved_at != null then "Decision: \(.resolution // "no note")" else empty end)' <<<"$esc"
+  exit 0
+fi
 [ $# = 2 ] || die "$usage"
 esc="$("$registry" escalations --open | jq -c --arg w "$who" --arg i "$id" '[.[] | select((.name == $w or .team == $w or (.name | startswith($w + "/"))) and .id == $i)] | first // empty')"
 [ -n "$esc" ] || die "no open escalation $id for $who" "Run fleet decide"
@@ -44,6 +57,7 @@ name="$(jq -r .name <<<"$esc")"; team="$(jq -r '.team // (.name | split("/")[0])
 sev="$(jq -r '.severity // "P1"' <<<"$esc")"; msg="$(jq -r '.message // ""' <<<"$esc")"
 lead="$team/lead"; [ -n "$("$registry" get "$lead" 2>/dev/null | jq -r '.name // ""')" ] || lead="$name"
 issue="$("$registry" get "$lead" 2>/dev/null | jq -r '.issue // ""')"
+pr="$("$registry" get "$lead" 2>/dev/null | jq -r '.pr // ""')"
 short="${msg:0:120}"
 
 # What stays the human's (house rules): merging, production, infrastructure applies, secrets, branch protection; and any P0.
@@ -100,4 +114,4 @@ if [ -n "$issue" ] && "$FLEET_SCRIPTS/linear.sh" has-key >/dev/null 2>&1 && [ "$
   "$FLEET_SCRIPTS/linear.sh" comment "$issue" "[fleet] Decision taken on the owner's behalf: $short → $rec. Reply on this issue to overrule it." >/dev/null 2>&1 ||
     warn "could not comment the decision on $issue"
 fi
-printf 'Decided %s: %s → %s.\n' "$name" "$short" "$rec"
+printf 'Decided %s %s%s.\n' "$name" "$id" "${pr:+ on $pr}"

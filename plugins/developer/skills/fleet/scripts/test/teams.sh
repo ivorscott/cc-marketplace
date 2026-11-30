@@ -268,7 +268,7 @@ teams_decide() {
   eq "decide: with no arguments it lists the open question" "$("$SCRIPTS/fleet" decide | grep -c "^| $id | ")" 1
   : >"$HERDR_LOG"; out="$("$SCRIPTS/decide.sh" dc-a "$id" 2>&1)"
   eq "decide: the first option is taken, the lead told, the question closed, the decision noted" \
-    "$(printf '%s' "$out" | grep -c '→ use postgres'):$(grep -c 'use postgres' "$HERDR_LOG" | awk '{print ($1 > 0)}'):$("$REG" escalations --open | jq length):$("$REG" get dc-a/lead | jq '[.notes[] | select(.kind == "decision")] | length')" "1:1:0:1"
+    "$(printf '%s' "$out" | grep -c "^Decided dc-a/lead $id\.\$"):$("$SCRIPTS/fleet" decide dc-a "$id" --show | grep -c '^Decision: use postgres$'):$(grep -c 'use postgres' "$HERDR_LOG" | awk '{print ($1 > 0)}'):$("$REG" escalations --open | jq length):$("$REG" get dc-a/lead | jq '[.notes[] | select(.kind == "decision")] | length')" "1:1:1:0:1"
   eq "decide: the decision is commented on the issue as the fleet's" "$(jq -r '.issues[0].comments[0].body' "$LINEAR_DB" | grep -c '^\[fleet\]')" 1
   local q
   for q in "may I merge the PR to main myself?" "Rotate the API key" "kubectl apply the manifests to production"; do

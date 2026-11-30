@@ -1,7 +1,7 @@
 ---
 name: fleet
 description: Orchestrate a fleet of coding agents in herdr — "boot a team", "fleet status", "what's the fleet doing", "tell <team> …", "retire <team>", "park <team>", "what needs me", "keep this PR back". Boots teams from templates (build, review, research), tracks every agent in a registry, flags stalled or dead agents, and turns finished work into lessons.
-argument-hint: "status | run init|start|stop|show|watch | boot <template> <focus> <dir> [task] | tell <agent|team> <msg> | retire <team|agent> | park <team> [--undo] | candidates | decide [<team> <id> [--answer <text>]] | hold <PR> --note <why>|--off | claim <ISSUE> [--who|--take] | help [command]"
+argument-hint: "status | run init|start|stop|show|watch | boot <template> <focus> <dir> [task] | tell <agent|team> <msg> | retire <team|agent> | park <team> [--undo] | candidates | decide [<team> <id> [--answer <text> | --show]] | hold <PR> --note <why>|--off | claim <ISSUE> [--who|--take] | help [command]"
 allowed-tools: Read, Glob, Grep, Monitor, Bash(herdr:*), Bash(jq:*), Bash(git status:*), Bash(git log:*), Bash(git worktree list:*)
 ---
 
@@ -34,6 +34,11 @@ done contract, escalation, caps, guards and debrief; mechanics that are not rout
   (`references/output.md`). Answer with that output as it is, with at most one `Did: …` line above it; never
   reword it into bullets or prose. The only lines you fill yourself are "Booting …" and "Nothing bootable …", from
   their templates.
+- **Short replies:** `fleet status` is relayed whole, as it is. Everything else you say is one line per thing done: what,
+  which team, the PR link (`Decided build-api on <PR url>.` · `Told build-api to catch up with main.` · `Retired build-api.` ·
+  `Installed 5.0.3; type /reload-plugins.`). No reason, no background, no retelling a message you received, no "nothing to do".
+  A second line only for what the owner must do or answer. The details stay on disk, not in the chat: when the owner asks
+  why or what, fetch them then (`$F/fleet decide <team> <id> --show` for a decision, `$F/fleet status <team>` for a team).
 
 ## Step 0 — Route the request
 
@@ -69,7 +74,7 @@ machines and a fresh session read the same ones.
     boot it. The loop retires a team on `pr_merged`. After an API merge, do the client bump the repo's rules name, without asking.
   - **Escalations are yours to decide.** On an escalation wake run `$F/fleet decide <team> <id>` for each open P1 or P2: it takes
     the lead's recommended option, tells the lead, resolves with the decision, notes it for the morning report and comments it on
-    the issue. A P0, and anything about merging, production, infrastructure applies, secrets or branch protection, is the
+    the issue. Relay its one `Decided ...` line and add nothing: the question and the option are a `--show` away. A P0, and anything about merging, production, infrastructure applies, secrets or branch protection, is the
     human's: `decide` parks that part (the lead carries on with other work, the escalation stays open until `fleet decide <team> <id> --answer`, one push goes out, and you relay
     its `Parked ...` line in chat) and never approves it. When a decision settles a gap in something another repo owns (a statechart, a contract, a doc), file that
     repo's follow-up issue yourself with `$F/fleet defer <team> --item "<gap>" --from <an issue of that repo>`.
@@ -229,7 +234,8 @@ it, except for what is the human's (a P0, merging, production, infrastructure ap
 parks with one push.
 
 An escalation stays open, even after its agent is Done, until it is decided. `$F/fleet decide` with no arguments lists the
-open ones; `$F/fleet decide <name> <id> --answer "<answer>"` gives the owner's answer: it tells the lead, then closes it.
+open ones; `$F/fleet decide <name> <id> --answer "<answer>"` gives the owner's answer: it tells the lead, then closes it;
+`$F/fleet decide <name> <id> --show` prints one question whole (question, options, decision), open or closed.
 
 ## F. Retire
 

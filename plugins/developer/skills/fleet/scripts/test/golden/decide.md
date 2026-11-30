@@ -1,1 +1,1 @@
-Decided dc-a/lead: which database? → use postgres.
+Decided dc-a/lead <id>.

@@ -489,7 +489,7 @@ Follow this until fleet run stop. After a context compaction, or in a fresh sess
 ### decide
 
 ```
-Decided <team/lead>: <question> → <option>.
+Decided <team/lead> <id> on <PR url>.
 Parked <team/lead> <id> <P0|P1|P2>: <full question>. Recommended: <first option>. Needs you: fleet decide <team/lead> <id> --answer "<your answer>".
 Already parked <team/lead> <id>. Needs you: fleet decide <team/lead> <id> --answer "<your answer>".
 Still parked for you: <team/lead> <id> <sev>: <full question>. Recommended: <option>. Needs you: fleet decide <team/lead> <id> --answer "<your answer>".
@@ -552,6 +552,19 @@ alone, naming the path, and exit 2, never a clean result.
 ```
 Sandbox at <dir>: <command> exited <code>.
 ```
+
+The `Decided` line is short on purpose (no ` on <PR url>` when the team has no PR yet): the question and the option taken are
+in the registry, on the issue and in the morning report, not in the chat. `fleet decide <team> <id> --show` prints them when
+the owner asks, for an open, parked or closed question:
+
+```
+<P0|P1|P2> <team/lead> <id>: <open|parked for the owner|decided>
+Question: <full question>
+Options: <option> · <option>
+Decision: <option taken or the owner's answer>
+```
+
+No `Options:` line without options; `Decision:` only once it is closed.
 
 ` Kept.` is added with `--keep`.
 
