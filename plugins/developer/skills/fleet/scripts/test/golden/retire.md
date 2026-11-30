@@ -1,6 +1,6 @@
 Retired build-gold (Abandoned): PRs none. Nothing archived.
 
-3 teams · 2 working · 1 ready
+3 teams · 2 working · 1 ready · 2 of 3 running
 
 | Team | Machine | Issue | PR | State | Needs you |
 |---|---|---|---|---|---|

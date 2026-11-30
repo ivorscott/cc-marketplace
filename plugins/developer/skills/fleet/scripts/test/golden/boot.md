@@ -2,7 +2,7 @@ Booted build-gold on [DEV-50](https://linear.app/acme/issue/DEV-50) the gold sta
 
 Worktrees branched from origin/main at <sha>.
 
-4 teams · 2 working · 1 ready · 1 parked
+4 teams · 2 working · 1 ready · 1 parked · 2 of 3 running
 
 | Team | Machine | Issue | PR | State | Needs you |
 |---|---|---|---|---|---|

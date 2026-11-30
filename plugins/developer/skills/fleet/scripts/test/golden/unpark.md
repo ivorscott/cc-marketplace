@@ -1,6 +1,6 @@
 Unparked build-old: lead, builder back.
 
-4 teams · 2 working · 1 ready · 1 parked
+4 teams · 2 working · 1 ready · 1 parked · 2 of 3 running
 
 | Team | Machine | Issue | PR | State | Needs you |
 |---|---|---|---|---|---|

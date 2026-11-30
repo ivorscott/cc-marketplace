@@ -50,12 +50,12 @@ A severity is `**P0**` or `**P1**` in bold (they wait on you) and `P2` plain, wh
 Waiting on you: <team/role> **<P0|P1>**: <question>; …
 ```
 
-The summary line counts the teams by State, in words, and names only the states some team is in (`1 team · 1
+The summary line ends with `<live> of <cap> running`, the count boot and the `slot_free` wake use. It counts the teams by State, in words, and names only the states some team is in (`1 team · 1
 working`; blocked is Stalled, Failed and Zombie together). One row per team that has a row not yet Retired, parked
 teams included. State is the worst agent state as one word: `Working`, `Idle`, `Waiting` (an agent that needs input;
 the Needs you cell says why), `Stalled`, `Failed`, `Zombie`, `Parked` or `Done`. Needs you is the team's most severe open escalation (`**P1**:
 <question>`; a parked one reads `**P1** parked: <full question> (rec: <option>)`), else what its state needs (`answer its prompt`, `ask for its done step`, `agent gone: respawn or
-retire`, `brief not delivered`, `merge the PR` or the queue's `rebase after #N`, `retire the team`), else `-`. A
+retire`, `brief not delivered`, `merge the PR` or the queue's `catch up after #N`, `retire the team`), else `-`. A
 parked team with an open PR the queue lists says what a Done team says; with no PR in the queue it is `-`. `Waiting on
 you` appears while a P0 or P1 or any parked escalation is open (this machine's escalations; a parked one of a retired team too). With no team: `No teams.`
 
@@ -82,12 +82,12 @@ Built by `scripts/queue.sh` from GitHub (one `gh pr list` per repo) and the regi
 local team pushed is ours even when no row names it yet. Ready means the tester's signed SHA is the head, CI is green,
 the PR is mergeable, not a draft and not held (a line that starts with `Do not merge` or `Hold:`). Why this order
 is the first rule that decides: a dependency (`blocks DEV-x`, `Part of DEV-x, slice n`, `base of #N`, `<repo> #N uses
-its contract`, `<repo> #N merges after it` for a `Merge after #N` line; the dependent says `needs <repo> #N`), then `fewest rebases` (shared files or migration numbers), then
+its contract`, `<repo> #N merges after it` for a `Merge after #N` line; the dependent says `needs <repo> #N`), then `fewest catch-ups` (shared files or migration numbers), then
 `oldest first`; a ready PR whose files a not-ready PR also changes adds `; touches the same files as <repo> #N (not
 ready yet)`. One queue for every machine: another machine's PR is ready here when that machine's published summary says
-so and is not older than `lease_hours`, and its Machine says whose it is. After merge is `rebase after #N`, `renumber migration after #N` or `—`. With nothing ready the first
+so and is not older than `lease_hours`, and its Machine says whose it is. After merge is `catch up after #N`, `renumber migration after #N` or `—`. With nothing ready the first
 line is `Merge in this order: none ready.` Not ready gives each missing check its own `✗`: `no sign-off`, `signed <sha7> ≠ head`,
-`CI pending`, `CI red`, `no CI checks`, `conflicting`, `mergeable unknown`, `draft`, `held`, `waits for <repo> #N`,
+`CI pending`, `CI red`, `no CI checks`, `conflicting`, `mergeable unknown`, `behind main` (the repo requires up-to-date branches, or its protection cannot be read), `draft`, `held`, `waits for <repo> #N`,
 `dependency cycle with #N`, `GitHub unreadable`, or `other machine (<its state>)` for another machine's fleet PR that is
 not ready. The note appears
 when two or more PRs are open and Linear could not be read.
