@@ -487,20 +487,6 @@ plan_overlap() {
   done < <("$registry" list ${team:+--team "$team"} | jq -r '[.[] | select(.tier != "Orchestrator" and .status != "Retired" and .status != "Parked")] | group_by(.team) | .[]
     | select(any(.[]; (.name | endswith("/planner")) and .status == "Done")) | [.[0].team, ([.[].repo // empty | select(. != "")] | first // "")] | @tsv')
 }
-# A tester that finished with outcome Partial did not sign the PR off. Its lead is told once per tester finish, so it does not
-# report "signed off" or finish the team: settle each unverified item or have the tester sign off. Not an event: nobody is woken.
-partial_told() {
-  local n t k pr
-  while IFS=$'\t' read -r n t k pr; do
-    [ -n "$n" ] || continue
-    [ "$(jq --arg k "$k" '(.partial_told // []) | index($k) == null' "$STATE_FILE")" = true ] || continue
-    "$FLEET_SCRIPTS/tell.sh" "$t/lead" "No sign-off: $n finished Partial${pr:+ on $pr}, with items it could not verify. Do not report signed off or finish the team. Settle each unverified item, or have the tester verify it and sign off, then continue." >/dev/null 2>&1 ||
-      { warn "could not tell $t/lead that $n has not signed off"; continue; }
-    st_upd --arg k "$k" '$st + {partial_told: ((($st.partial_told // []) + [$k]) | unique)}'
-  done < <("$registry" list ${team:+--team "$team"} | jq -r '. as $all | .[] | select(.tier != "Orchestrator" and .status == "Done" and (.name | endswith("/tester")) and .outcome == "Partial" and .signoff == null)
-    | .team as $t | select(any($all[]; .name == ($t + "/lead") and .status != "Done" and .status != "Retired"))
-    | [.name, .team, (.name + "|" + (.done_at // "")), (.pr // "")] | @tsv')
-}
 # The daily branch sweep (DEV-739): each repo in `repos` once a day, with branches.sh (same rules as retire). Not
 # with --team (a fleet-wide check). A repo whose sweep cannot run (no permission rule, or branches.sh failed) is not recorded
 # as done, so the next tick tries again; the warning is given once a day per repo.
@@ -538,7 +524,6 @@ step comments_answered comments_answered
 step comments_forward comments_forward
 step comments_retired comments_retired
 step plan_overlap plan_overlap
-step partial_told partial_told
 step branches_sweep branches_sweep
 
 # --- usage guard ----------------------------------------------------------------------------------
@@ -975,9 +960,9 @@ step_pull_requests() {
           done < <(printf '%s' "$prs" | jq -r --arg u "$url" --arg t "$(printf '%s' "$p" | jq -r .team)" '.[] | select(.team == $t and .pr != $u) | .pr')
         fi
         # \x1f, not a tab: a tab read collapses an empty field (a null mergeable), shifting the ones after it.
-        IFS=$'\x1f' read -r pst pready pmerge phead pci pbehind < <(jq -rn --argjson p "$p" --slurpfile g <(printf '%s' "$j") --argjson noci "$no_ci" "$PR_DEFS"'
+        IFS=$'\x1f' read -r pst pready pmerge phead pci < <(jq -rn --argjson p "$p" --slurpfile g <(printf '%s' "$j") --argjson noci "$no_ci" "$PR_DEFS"'
           $g[0] | [.state, ((pr_missing($p.signoff; pr_noci_ok($noci; $p.repo; $p.pr); $p.comment) | length) == 0), (.mergeable // ""), ((.headRefOid // "") | ascii_downcase),
-            pr_ci(pr_noci_ok($noci; $p.repo; $p.pr)), (.mergeStateStatus == "BEHIND")]
+            pr_ci(pr_noci_ok($noci; $p.repo; $p.pr))]
           | map(tostring) | join("\u001f")')
         read_now+=("$url")
         # 5.0: CI ending on the PR head goes to the lead when it happens (once per PR, head and result).
@@ -987,9 +972,7 @@ step_pull_requests() {
         [ "$pready" != true ] || ready_now+=("$url")
         # GitHub still computing (mergeable unknown, e.g. right after a merge): a ready PR keeps its place in ready_prev.
         [ "$pst" != OPEN ] || [ "$pmerge" = MERGEABLE ] || [ "$pmerge" = CONFLICTING ] || unknown_now+=("$url")
-        [ "$pst" != OPEN ] || [ "$pmerge" != CONFLICTING ] || conflicting+=("$url"$'\x1f'"$phead"$'\x1f'"$(printf '%s' "$p" | jq -r .team)"$'\x1f'"$(printf '%s' "$p" | jq -r .parked)"$'\x1f'"$(printf '%s' "$p" | jq -r '(.signoff // "") != ""')"$'\x1f'"conflict")
-        # Behind its base (the repo requires up-to-date branches): the same path, with the detail "behind main".
-        [ "$pst" != OPEN ] || [ "$pbehind" != true ] || [ "$pmerge" = CONFLICTING ] || conflicting+=("$url"$'\x1f'"$phead"$'\x1f'"$(printf '%s' "$p" | jq -r .team)"$'\x1f'"$(printf '%s' "$p" | jq -r .parked)"$'\x1f'"$(printf '%s' "$p" | jq -r '(.signoff // "") != ""')"$'\x1f'"behind")
+        [ "$pst" != OPEN ] || [ "$pmerge" != CONFLICTING ] || conflicting+=("$url"$'\x1f'"$phead"$'\x1f'"$(printf '%s' "$p" | jq -r .team)"$'\x1f'"$(printf '%s' "$p" | jq -r .parked)"$'\x1f'"$(printf '%s' "$p" | jq -r '(.signoff // "") != ""')")
         # Merged since the last tick (its pr_merged fires now), never a PR merged long ago that is still on a row.
         [ "$(printf '%s' "$ev" | jq -r '.type // ""' 2>/dev/null)" != pr_merged ] || merged_now+=("$url")
         # A head the tester has not signed while the builder is Done or Idle: the lead may have missed that the builder
@@ -1045,20 +1028,8 @@ step_pull_requests() {
   # the notice says so. A team whose agents are live is only told. The queue's own rebuild does the rest.
   mlist=""; [ "${#merged_now[@]}" = 0 ] || mlist="$(printf '%s\n' "${merged_now[@]}" | paste -sd, - | sed 's/,/, /g')"
   since="$(jq -r '.last_tick_at // ""' "$STATE_FILE")"
-  # Of the PRs behind their base, one per repo is told: the first in the merge queue's order (queue.json, as the last tick built it).
-  qorder="$(jq -r '[(.queue.ready // [])[].url, (.queue.not_ready // [])[].url] | .[]' "$(queue_file)" 2>/dev/null || true)"
-  behind_first=""
   for c in ${conflicting[@]+"${conflicting[@]}"}; do
-    IFS=$'\x1f' read -r curl _ _ _ _ ckind <<<"$c"
-    [ "$ckind" = behind ] || continue
-    crank="$(printf '%s\n' "$qorder" | grep -nxF "$curl" | head -n 1 | cut -d: -f1 || true)"
-    behind_first="$behind_first$(printf '%s' "$curl" | sed -E 's#^https?://[^/]+/([^/]+/[^/]+)/pull/.*#\1#') ${crank:-99999} $curl"$'\n'
-  done
-  behind_first="$(printf '%s' "$behind_first" | sort -k1,1 -k2,2n | awk '!seen[$1]++ {print $3}')"
-  for c in ${conflicting[@]+"${conflicting[@]}"}; do
-    IFS=$'\x1f' read -r curl chead cteam cparked csigned ckind <<<"$c"
-    # one behind PR per repo at a time: the first in the queue's order; the rest wait until it has caught up
-    [ "$ckind" != behind ] || printf '%s\n' "$behind_first" | grep -qxF "$curl" || continue
+    IFS=$'\x1f' read -r curl chead cteam cparked csigned <<<"$c"
     jq -e --arg u "$curl" '(.ready_prev // []) | index($u) != null' "$STATE_FILE" >/dev/null || [ "$csigned" = true ] || continue
     [ "$(jq --arg k "$curl@$chead" '(.conflict_told // []) | index($k) == null' "$STATE_FILE")" = true ] || continue
     # the cause: PRs merged into its base since the last tick that share files with it
@@ -1094,11 +1065,11 @@ step_pull_requests() {
       fi
       rm -f "$FLEET_STATE_DIR/catchup.err"
     else
-      if [ "$ckind" = behind ]; then cwhy="is behind main and cannot merge until it is up to date"; elif [ -n "$cby" ]; then cwhy="conflicts after $cby merged"; else cwhy="conflicts with main now"; fi
-      "$FLEET_SCRIPTS/tell.sh" "$cteam/lead" "PR $curl $cwhy; bring it up to date: git fetch origin, git merge origin/main, run the repo's verify, a plain git push, and have the tester sign off again" >/dev/null 2>&1 && told=true
+      if [ -n "$cby" ]; then cwhy="conflicts after $cby merged"; else cwhy="conflicts with main now"; fi
+      "$FLEET_SCRIPTS/tell.sh" "$cteam/lead" "PR $curl $cwhy; bring it up to date by merging origin/main into it (a merge commit, plain git push) and have the tester sign off again" >/dev/null 2>&1 && told=true
     fi
-    add_events "$(jq -cn --arg t "$cteam" --arg u "$curl" --arg m "$cby" --argjson told "$told" --arg r "$refused" --arg k "$ckind" \
-      '[{type: "pr_conflicting", team: $t, name: ($t + "/lead"), url: $u, detail: (if $k == "behind" then "behind main" elif $m != "" then "after " + $m else "with main" end), merged: $m,
+    add_events "$(jq -cn --arg t "$cteam" --arg u "$curl" --arg m "$cby" --argjson told "$told" --arg r "$refused" \
+      '[{type: "pr_conflicting", team: $t, name: ($t + "/lead"), url: $u, detail: (if $m != "" then "after " + $m else "with main" end), merged: $m,
          lead_told: $told} + (if $r != "" then {catchup_refused: $r} else {} end)]')"
     st_upd --arg k "$curl@$chead" '$st + {conflict_told: ((($st.conflict_told // []) + [$k]) | unique)}'
   done
@@ -1126,8 +1097,8 @@ step_slot_free() {
     tgt="$("$registry" get orchestrator 2>/dev/null | jq -r '.target_teams // empty' 2>/dev/null || true)"
     case "$tgt" in "" | *[!0-9]*) tgt="" ;; esac
     if [ -n "$tgt" ]; then
-      read -r nlive cap sroom <<<"$(slot_room)"; sf_ok=false; sf_note=""; sf_key=""
-      if [ "$nlive" -lt "$tgt" ] && [ "$sroom" = ok ]; then
+      nlive="$(live_team_count)"; cap="$(max_teams)"; sf_ok=false; sf_note=""; sf_key=""
+      if [ "$nlive" -lt "$tgt" ] && [ "$nlive" -lt "$cap" ] && [ "$now_epoch" -ge "$(jq -r '.usage_until // 0' "$STATE_FILE")" ]; then
         freerepos="$(jq -rn --argjson r "$(config_list repos)" --argjson per "$(teams_per_repo)" --argjson live "$("$registry" list --live | jq -c '[.[] | select(.tier != "Orchestrator") | {team, repo: (.repo // "")}] | unique')" '
           if ($r | length) == 0 then "any" else [$r[] | . as $x | select(([$live[] | select(.repo == $x or (.repo | split("/") | last) == ($x | split("/") | last)) | .team] | unique | length) < $per)] | join(",") end')"
         if [ -n "$freerepos" ]; then

@@ -171,7 +171,7 @@ if [ -n "$scope_arg" ]; then
 fi
 
 # Concurrency cap: max_teams live teams (Parked teams do not count), and one team per repo.
-read -r live cap _ <<<"$(slot_room "$team")"
+cap="$(max_teams)"; live="$(live_team_count "$team")"
 if [ "${FLEET_FORCE:-}" != "1" ]; then
   if [ "$live" -ge "$cap" ]; then
     die "booting $team would be live team number $((live + 1)); max_teams=$cap (park or retire one, set FLEET_FORCE=1, or raise max_teams in $FLEET_CONFIG_DIR/config.toml)"
@@ -372,7 +372,7 @@ fi
 
 ev_log boot team="$team" issue="$issue" detail="template $template"
 herdr_meta "$team" # the team on herdr's panel (best effort)
-reply "$(render_line booted team="$team" issue="$(issue_link "$issue" "$issue_url" "$issue_title")" repo="$(basename "$repo")" agents="$(roles_line "$team")")" "$(case "$base_ref" in "" | origin/main | origin/master) ;; *) printf 'Worktrees branched from %s at %s.' "$base_ref" "$base_sha" ;; esac)"
+reply "$(render_line booted team="$team" issue="$(issue_link "$issue" "$issue_url" "$issue_title")" repo="$(basename "$repo")" agents="$(roles_line "$team")")" "${base_ref:+Worktrees branched from $base_ref at $base_sha.}" "$(render_table)"
 armed=0 # booted: from here on a failed brief marks its row Failed, and nothing is rolled back
 if [ "${#failed_agents[@]}" -gt 0 ]; then
   warn "brief not delivered to: ${failed_agents[*]} (rows set to Failed)"

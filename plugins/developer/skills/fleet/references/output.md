@@ -1,10 +1,7 @@
 # Output catalogue
 
-Every command and every wake prints its final reply in one shape from this file, so every machine shows the same thing.
-The Orchestrator's own reply is short: the outcome first, one to three lines, only what the owner can act on. It never
-repeats a table already shown, never relays a table on a wake (`fleet status --terse`), adds no `Did:` narration and does
-not explain a rule the owner knows. A command's output goes to the owner as it is only when it is a line or two, or the
-owner asked for the table. The scripts print through
+Every command and every wake prints its final reply in one shape from this file, so the Orchestrator relays it as
+it is (with at most one `Did: …` line above it) and every machine shows the same thing. The scripts print through
 one renderer in `scripts/common.sh`: `render_table`, `render_agent_table`, `render_escalations`, `render_metrics`,
 `render_decision`, `render_error`, `render_notice` and `render_line <entry> key=value…`, never with a printf of
 their own. `scripts/test/golden/<entry>.md` pins each entry byte for byte (run.sh, `dev408-17`). A command or wake
@@ -18,7 +15,7 @@ the `it`/`iu` of its published summary (an older summary has neither: the bare k
 (`FLEET_TTY=1`, set once by the command) the key is an OSC 8 hyperlink (`ESC]8;;<short url>ESC\DEV-1ESC]8;;ESC\`)
 instead of markdown: Ghostty, iTerm2, WezTerm, kitty and recent GNOME Terminal show it as a link; herdr passing it
 through is UNVERIFIED. `<PR url>` is the PR's full URL as it is, never shortened or relabelled (`-` when there is
-none).
+none). "Then the table" means the team table follows.
 
 A reply is made of blocks: a command's line, the summary line, a table, `Waiting on you`, the queue heading, each
 `Not ready` line, each note and each footer line. Exactly one blank line separates two blocks (`reply` in common.sh),
@@ -46,23 +43,23 @@ A severity is `**P0**` or `**P1**` in bold (they wait on you) and `P2` plain, wh
 ```
 <n> teams · <n> working · <n> idle · <n> waiting · <n> blocked · <n> parked · <n> done
 
-| Team | Issue | PR | State | Needs you |
-|---|---|---|---|---|
-| <team> | [DEV-1](url) <title> | <PR url> | <state> | <needs you> |
+| Team | Machine | Issue | PR | State | Needs you |
+|---|---|---|---|---|---|
+| <team> | <machine> | [DEV-1](url) <title> | <PR url> | <state> | <needs you> |
 
 Waiting on you: <team/role> **<P0|P1>**: <question>; …
 ```
 
-The summary line ends with `<live> of <cap> running`, the count boot and the `slot_free` wake use. It counts the teams by State, in words, and names only the states some team is in (`1 team · 1
+The summary line counts the teams by State, in words, and names only the states some team is in (`1 team · 1
 working`; blocked is Stalled, Failed and Zombie together). One row per team that has a row not yet Retired, parked
 teams included. State is the worst agent state as one word: `Working`, `Idle`, `Waiting` (an agent that needs input;
 the Needs you cell says why), `Stalled`, `Failed`, `Zombie`, `Parked` or `Done`. Needs you is the team's most severe open escalation (`**P1**:
 <question>`; a parked one reads `**P1** parked: <full question> (rec: <option>)`), else what its state needs (`answer its prompt`, `ask for its done step`, `agent gone: respawn or
-retire`, `brief not delivered`, `merge the PR` or the queue's `catch up after #N`, `retire the team`), else `-`. A
+retire`, `brief not delivered`, `merge the PR` or the queue's `rebase after #N`, `retire the team`), else `-`. A
 parked team with an open PR the queue lists says what a Done team says; with no PR in the queue it is `-`. `Waiting on
 you` appears while a P0 or P1 or any parked escalation is open (this machine's escalations; a parked one of a retired team too). With no team: `No teams.`
 
-The default table is this machine's teams. With `--all` it is every machine and has a Machine column after Team: Machine is this machine's name (`machine_name`, else its host name) on its own rows and the other machine's own name, from its label description (its key when it has none), on the rows read
+One table for every machine: Machine is this machine's name (`machine_name`, else its host name) on its own rows and the other machine's own name, from its label description (its key when it has none), on the rows read
 from its published summary (a summary older than `lease_hours` stays in the table, and its PR is never counted ready). The rows whose PR is in the merge queue come first, in the queue's order, then the rest by team; there
 is no heading per machine.
 
@@ -85,12 +82,12 @@ Built by `scripts/queue.sh` from GitHub (one `gh pr list` per repo) and the regi
 local team pushed is ours even when no row names it yet. Ready means the tester's signed SHA is the head, CI is green,
 the PR is mergeable, not a draft and not held (a line that starts with `Do not merge` or `Hold:`). Why this order
 is the first rule that decides: a dependency (`blocks DEV-x`, `Part of DEV-x, slice n`, `base of #N`, `<repo> #N uses
-its contract`, `<repo> #N merges after it` for a `Merge after #N` line; the dependent says `needs <repo> #N`), then `fewest catch-ups` (shared files or migration numbers), then
+its contract`, `<repo> #N merges after it` for a `Merge after #N` line; the dependent says `needs <repo> #N`), then `fewest rebases` (shared files or migration numbers), then
 `oldest first`; a ready PR whose files a not-ready PR also changes adds `; touches the same files as <repo> #N (not
 ready yet)`. One queue for every machine: another machine's PR is ready here when that machine's published summary says
-so and is not older than `lease_hours`, and its Machine says whose it is. After merge is `catch up after #N`, `renumber migration after #N` or `—`. With nothing ready the first
+so and is not older than `lease_hours`, and its Machine says whose it is. After merge is `rebase after #N`, `renumber migration after #N` or `—`. With nothing ready the first
 line is `Merge in this order: none ready.` Not ready gives each missing check its own `✗`: `no sign-off`, `signed <sha7> ≠ head`,
-`CI pending`, `CI red`, `no CI checks`, `conflicting`, `mergeable unknown`, `behind main` (the repo requires up-to-date branches, or its protection cannot be read), `draft`, `held`, `waits for <repo> #N`,
+`CI pending`, `CI red`, `no CI checks`, `conflicting`, `mergeable unknown`, `draft`, `held`, `waits for <repo> #N`,
 `dependency cycle with #N`, `GitHub unreadable`, or `other machine (<its state>)` for another machine's fleet PR that is
 not ready. The note appears
 when two or more PRs are open and Linear could not be read.
@@ -120,7 +117,7 @@ alone.
 ### status
 
 The wake notices not shown yet (each followed by a blank line), then the team table, then the merge queue when a PR
-is open (this machine's PRs; `--all`: every machine's), then these lines, each only when it applies:
+is open, then these lines, each only when it applies:
 
 ```
 Focus: <team>.
@@ -148,16 +145,6 @@ or its head moved to another sha), nor a `Conflicting` one that a later `Ready t
 already handled is not shown: its team retired, its PR or issue no longer the team's (next),
 its escalation closed (resolve), its version switch approved (`version_ok`), its row no longer Failed.
 
-`--terse` (for a wake) prints the notices not shown yet, then only what is for the owner, and nothing when nothing is:
-
-```
-<team>: <what it needs from you>
-Merge: #12 (repo), then #14 (repo).
-<n> running · <n> ready · <n> need you
-```
-
-At most five teams are listed; more is one line, `+<n> more need you`. The queue under `--all` lists every `Not ready` PR on its own line; by default it is one line, `Not ready: <PR> ✗ <missing>; <PR> ✗ <missing>; <PR> ✗ <missing>; +<n> more (fleet status --all)`, with reasons for the first three.
-
 `--problems` keeps only the teams that need someone (`No problems.` when none does). `status <team>`:
 
 ```
@@ -174,7 +161,7 @@ State as in the team table (one word), one agent's. The last action is the agent
 Booted <team> on [DEV-1](url) <title> in <repo>: lead ✓ planner ✓ builder ✗ (did not start) tester ✓
 ```
 
-One line, no table (`fleet status` has it). A second line, `Worktrees branched from <ref> at <sha>.`, only when the base is not the default branch. `✗ (brief not delivered)` for a brief that did not arrive; no ` on …` without an issue.
+Then the table. `✗ (brief not delivered)` for a brief that did not arrive; no ` on …` without an issue.
 
 ### booting
 
@@ -227,6 +214,8 @@ registry or herdr; run fleet status` for any other.
 Moved <team>: [DEV-1](url) <title> → [DEV-2](url) <title>
 ```
 
+Then the table.
+
 ### retire
 
 Before (`retire --summary`):
@@ -246,13 +235,15 @@ holds is never moved or released from here, whatever the outcome: one warning sa
 `could not tell who holds it`), and no `Issue →` is printed.
 
 `Nothing archived.` when no report was copied; ` Kept: …` only when something was kept; ` Branches: …` only when a remote branch was deleted or kept (the reasons also go to stderr); ` Issue → …` only when the
-retire moved the team's issue on Linear.
+retire moved the team's issue on Linear. Then the table.
 
 ### park
 
 ```
 Parked <team>: slot free, worktrees and claim kept.
 ```
+
+Then the table.
 
 ### unpark
 
@@ -261,6 +252,8 @@ Parked <team>: slot free, worktrees and claim kept.
 ```
 Unparked <team>: <role>, <role> back.
 ```
+
+Then the table.
 
 ### respawn
 
@@ -420,12 +413,12 @@ DEV-1: held by <machine|this machine (<machine>)>[, heartbeat lapsed|, no heartb
 skipped: <ISSUE> <reason>, <ISSUE> <reason>
 ```
 
-The `skipped:` line only with `--skipped`. Only the work a team could boot now, one line per issue, by priority (urgent first, none last) then identifier. A reason is one word:
+Only the work a team could boot now, one line per issue, by priority (urgent first, none last) then identifier. A reason is one word:
 `ready` (Todo) or `in-progress-lapsed` for the bootable ones; `verify`, `done`, `canceled`, `duplicate`, `other-team`,
 `no-role`, `claimed`, `blocked`, `parked`, `other-state` or `held` (a registry row works on it) for the skipped. `parked` is a
 Backlog issue that could run once the user moves it to Todo (one with no role label or an open blocker keeps that reason);
 with `candidates_allow_backlog = true` it is `ready`. With nothing bootable the first
-line is `Nothing bootable. <n> skipped (fleet candidates --skipped).`; the `skipped:` line only with `--skipped`. The Orchestrator trusts the list and keeps no exclude list of its own.
+line is `Nothing bootable.`; the `skipped:` line stays. The Orchestrator trusts the list and keeps no exclude list of its own.
 
 ### watch
 
@@ -500,15 +493,13 @@ Decided <team/lead>: <question> → <option>.
 Parked <team/lead> <id> <P0|P1|P2>: <full question>. Recommended: <first option>. Needs you: fleet decide <team/lead> <id> --answer "<your answer>".
 Already parked <team/lead> <id>. Needs you: fleet decide <team/lead> <id> --answer "<your answer>".
 Still parked for you: <team/lead> <id> <sev>: <full question>. Recommended: <option>. Needs you: fleet decide <team/lead> <id> --answer "<your answer>".
-Decided <team/worker>: <question> → <option> (same question as <id>).
-Answered <team/lead> <id>: <answer>. Team retired; not delivered.
 ```
 
 `fleet decide <team> <id>` is how the Orchestrator answers an escalation under `fleet run`: the first (recommended) option is taken,
 the lead is told, the escalation resolved with it, the decision noted (the morning report lists it under Decisions taken) and
 commented on the issue as `[fleet] Decision taken on the owner's behalf: ... Reply on this issue to overrule it.` A P0, and a
 question about merging, production, infrastructure applies, secrets or branch protection, is parked instead: the lead is told to
-set it aside and carry on (the check is on phrases such as "merge the PR" or "rotate the API key", never a bare word like "token"), and the escalation stays open and marked parked (`registry.sh park-esc`): retire and a team's next issue leave it, only `fleet decide --answer` closes it. One push goes out, the Orchestrator relays the `Parked ...` line, tick repeats it as `Still parked for you ...` every `parked_remind_hours` (default 6), and the morning report lists it under Needs your eyes until it is resolved. Nothing human-only is approved. The same question filed twice by one team has one outcome: parked with its twin, or closed with the twin's answer. An answer for a retired team is recorded and closes the question.
+set it aside and carry on, and the escalation stays open and marked parked (`registry.sh park-esc`): retire and a team's next issue leave it, only `fleet decide --answer` closes it. One push goes out, the Orchestrator relays the `Parked ...` line, tick repeats it as `Still parked for you ...` every `parked_remind_hours` (default 6), and the morning report lists it under Needs your eyes until it is resolved. Nothing human-only is approved.
 
 ### overlap
 
@@ -567,8 +558,8 @@ Sandbox at <dir>: <command> exited <code>.
 ## Wakes
 
 Tick renders each wake's reply into `notices.log` in the state dir; `fleet status` prints the ones not shown yet,
-once, above the table and the merge queue, so the answer to any wake is one `fleet status --terse`: only what is for the owner, outcome first, never the table. After a
-`pr_ready` or a `pr_merged` its `Merge:` line shows every ready PR in order, not only the new one.
+once, above the table and the merge queue, so the answer to any wake is one `fleet status`, relayed as it is: after a
+`pr_ready` or a `pr_merged` that shows every ready PR in order, not only the new one.
 
 ### wake pr_ready
 
@@ -778,7 +769,7 @@ opens or closes, an agent fails or dies, or the usage backoff starts. A team sta
 Stalled, or another machine's claim line, is not the owner's: it goes to the event log only. At most once every `status_mins` (the `[run]` profile, 10); changes
 in between wait for the next window; nothing changed, nothing sent. The notice is there only when the ready set changed to a
 non-empty one, at most once every `merge_push_mins` (15): it is the text of the one batched push, in merge order. Answer the wake
-with `fleet status --terse` and relay only what is for the owner, outcome first, never a full table; with a ready notice, push it as well.
+with `fleet status`, relayed as it is; with a ready notice, push it as well.
 
 ### wake main_red
 

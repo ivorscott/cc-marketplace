@@ -233,7 +233,7 @@ retire_branches() {
 rows="$("$registry" list | jq --arg x "$target" '[.[] | select((.name == $x or .team == $x) and .status != "Retired")]')"
 if [ "$(printf '%s' "$rows" | jq length)" = "0" ]; then
   if [ "${target%%/*}" = "$target" ] && leftovers "$target"; then
-    reply "$(render_line retired team="$target" outcome="${outcome:-Abandoned}" archived="$archived" kept="$kept")"
+    reply "$(render_line retired team="$target" outcome="${outcome:-Abandoned}" archived="$archived" kept="$kept")" "$(render_table)"
     exit 0
   fi
   die "nothing live matches '$target'"
@@ -327,4 +327,4 @@ fi
 "$registry" archive >/dev/null || warn "archive failed; retired rows stay in the live registry"
 # One agent retired: its team's panel shows the rest (a whole team's workspace is closed with it).
 $whole_team || herdr_meta "${target%%/*}"
-reply "$(render_line retired team="$target" outcome="$outcomes" prs="$prs" archived="$archived" kept="$kept" branches="$branches_note" issue_state="$issue_state" note="$verify_note")"
+reply "$(render_line retired team="$target" outcome="$outcomes" prs="$prs" archived="$archived" kept="$kept" branches="$branches_note" issue_state="$issue_state" note="$verify_note")" "$(render_table)"

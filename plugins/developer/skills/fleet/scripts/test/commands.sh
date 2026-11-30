@@ -103,8 +103,6 @@ commands_candidates() { # candidates: only bootable work, the rest with a reason
     $(cmd_issue ACME-5 Todo '["R1"]'),$(cmd_issue DEV-14 'In Progress' '["R1","L2"]'),$(cmd_issue DEV-15 Todo '["R1"]' '{"blocked_by":["DEV-16"]}'),
     $(cmd_issue DEV-16 Backlog '["R1"]'),$(cmd_issue DEV-17 'In Progress' '["R1"]'),$(cmd_issue DEV-18 Todo '["R1"]' '{"duplicate_of":["DEV-10"]}')]"
   gold candidates "$("$FL" candidates 2>&1)"
-  gold candidates-skipped "$("$FL" candidates --skipped 2>&1)"
-  eq "commands: candidates prints no skipped line unless asked" "$("$FL" candidates 2>&1 | grep -c '^skipped:'):$("$FL" candidates --skipped 2>&1 | grep -c '^skipped:')" "0:1"
   cmd_nolinear; unset FLEET_NOW
 }
 
@@ -173,10 +171,6 @@ J
 commands_golden() { # every reply of the golden fixture: status, the team agents, disk, decide's list, the wakes and the team commands
   gfix; gcfg; export FLEET_NOW=2026-10-24T09:00:00Z DF_GB=500
   gold status "$("$FL" status 2>&1)"
-  gold status-all "$("$FL" status --all 2>&1)"
-  gold status-terse "$("$FL" status --terse 2>&1)"
-  eq "commands: status --terse stays short" "$([ "$("$FL" status --terse 2>&1 | wc -c)" -lt 600 ] && echo short)" short
-  eq "commands: boot ends with exactly one line" "$(grep -c . "$GD/boot.md")" 1
   gold status-team "$("$FL" status build-api 2>&1)"
   gold disk "$(DF_GB=40 "$FL" status 2>&1 | grep '^Disk:')"
   gold escalations "$("$FL" decide 2>&1)"
@@ -244,25 +238,6 @@ commands_golden() { # every reply of the golden fixture: status, the team agents
       END { for (i = 1; i <= NR; i++) if (row[i] && ((i > 1 && !row[i - 1] && !blank[i - 1]) || (i < NR && !row[i + 1] && !blank[i + 1]))) { print f; exit } }' "$f"; done)" ""
 }
 
-commands_terse() { # status --terse for 11 teams (3 ready, 2 with a P1, the rest running) stays short
-  cmd_state terse; local i q='{"ready":[' sep=""
-  for i in 1 2 3 4 5 6 7 8 9 10 11; do
-    "$REG" add "$(jq -cn --arg t "tz-$i" --argjson i "$i" '{name: ($t + "/lead"), team: $t, tier: "Lead", status: "Working", herdr_ref: ($t + "-lead"), pane: ("p" + ($i | tostring)), issue: ("DEV-" + ($i | tostring))}
-      + (if $i <= 3 then {pr: ("https://github.com/acme/app-" + ($i | tostring) + "/pull/" + ($i | tostring))} else {} end)')" >/dev/null
-    echo working >"$AS/tz-$i-lead"
-    if [ "$i" -le 3 ]; then q="$q$sep{\"n\":$i,\"url\":\"https://github.com/acme/app-$i/pull/$i\",\"pr\":\"x\",\"issue\":\"DEV-$i\",\"machine\":\"test\",\"why\":\"oldest first\",\"after\":\"—\"}"; sep=","; fi
-  done
-  q="$q],\"not_ready\":[],\"on_hold\":[],\"notes\":[]}"
-  "$REG" escalate tz-4/lead P1 "which database should the export use?" "use postgres" sqlite >/dev/null 2>&1
-  "$REG" escalate tz-5/lead P1 "rename the flag?" yes no >/dev/null 2>&1
-  local out; out="$(bash -c '. "$1/common.sh"; render_table --terse --queue "$2"' _ "$SCRIPTS" "$q")"
-  eq "commands: terse status for 11 teams is under 600 characters, with the merge line and the count" \
-    "$([ "${#out}" -lt 600 ] && echo short):$(printf '%s\n' "$out" | grep -c '^Merge: #1 (app-1), then #2 (app-2), then #3 (app-3)'):$(printf '%s\n' "$out" | tail -n 1 | grep -c ' · 2 need you$')" "short:1:1"
-  for i in 1 2 3 4 5 6 7 8; do "$REG" escalate "tz-$((i + 3))/lead" P1 "a long question number $i that needs the owner to choose between options" a b >/dev/null 2>&1; done
-  out="$(bash -c '. "$1/common.sh"; render_table --terse' _ "$SCRIPTS")"
-  eq "commands: terse status lists at most 5 teams that need the owner, then +N more" "$(printf '%s\n' "$out" | grep -c ': \*\*P1'):$(printf '%s\n' "$out" | grep -c '^+[0-9]* more need you')" "5:1"
-}
-
 commands_growth() { # the counts 5.0 cut to: growing one is a decision, made in the same change as the new count here
   local cmds wakes keys runkeys ex="$SCRIPTS/../config.example.toml"
   cmds="$("$SCRIPTS/fleet" help | tail -n +3 | grep -c '^| ')"
@@ -277,7 +252,6 @@ commands_growth() { # the counts 5.0 cut to: growing one is a decision, made in 
 
 commands_suite() {
   commands_growth
-  commands_terse
   GD="$HERE/golden"
   commands_dispatcher
   commands_decide

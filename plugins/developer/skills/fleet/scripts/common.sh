@@ -341,20 +341,8 @@ cfg_write() {
 ready_teams() {
   local f; f="$(queue_file)"
   [ -s "$f" ] || { echo '[]'; return 0; }
-  # The registry beats the cache: a team with a worker Working or Booting, a row in Needs input or marked fixing is live, whatever the cache says.
   jq -c --slurpfile r <("$FLEET_SCRIPTS/registry.sh" list) '(.queue.ready // []) | map(.url) as $u
-    | ($r[0] | map(select(((.name | endswith("/lead") | not) and (.status == "Working" or .status == "Booting")) or .status == "Needs input" or (.fixing // "") == "true") | .team) | unique) as $busy
-    | [$r[0][] | select((.pr // "") as $p | $p != "" and ($u | index($p)) != null) | .team | select(. as $t | $busy | index($t) | not)] | unique' "$f" 2>/dev/null || echo '[]'
-}
-# slot_room [exclude-team]: "<live> <cap> <ok|full|usage>", the one answer boot, tick's slot_free and status share: ok when
-# the next boot would be accepted by the live count and the usage backoff (full: at max_teams; usage: backing off).
-slot_room() {
-  local live cap st=ok ub nowe
-  live="$(live_team_count "${1:-}")"; cap="$(max_teams)"
-  [ "$live" -lt "$cap" ] || st=full
-  ub="$(usage_backoff_until)"; nowe="$(jq -rn --arg t "${FLEET_NOW:-$(now)}" '$t | fromdateiso8601')"
-  [ "$st" != ok ] || [ "$ub" -le "$nowe" ] || st=usage
-  printf '%s %s %s\n' "$live" "$cap" "$st"
+    | [$r[0][] | select((.pr // "") as $p | $p != "" and ($u | index($p)) != null) | .team] | unique' "$f" 2>/dev/null || echo '[]'
 }
 live_team_count() {
   "$FLEET_SCRIPTS/registry.sh" list --live | jq -r --arg x "${1:-}" --argjson repos "$(config_list repos)" --argjson ready "$(ready_teams)" '
@@ -621,26 +609,7 @@ tick_state_write() { # tick_state_write <json>
 
 # forge_pr_json <pr url>: read-only PR state as JSON. Fails (stderr says why) when gh can't tell.
 forge_pr_json() {
-  local j
-  j="$("$FLEET_GH" pr view "$1" --json state,mergeable,mergeStateStatus,baseRefName,statusCheckRollup,headRefOid,body,url,isDraft)" || return
-  if [ "$(jq -r '.mergeStateStatus // ""' <<<"$j" 2>/dev/null)" = BEHIND ] &&
-    [ "$(repo_strict "$(printf '%s' "$1" | sed -E 's#^https?://[^/]+/([^/]+/[^/]+)/pull/.*#\1#')" "$(jq -r '.baseRefName // "main"' <<<"$j")")" = false ]; then
-    j="$(jq -c 'del(.mergeStateStatus)' <<<"$j")" # the repo does not require an up-to-date branch: BEHIND is not a reason to wait
-  fi
-  printf '%s\n' "$j"
-}
-# repo_strict <owner/name> <base branch>: does the repo require a branch to be up to date with its base before merging
-# (required status checks "strict")? Prints true, false or unknown (gh cannot read the protection: treated as true, so a BEHIND PR
-# is not called ready). One read per repo and branch every 30 minutes, kept in strict.json in the state dir.
-repo_strict() {
-  local f="$FLEET_STATE_DIR/strict.json" k="$1@$2" v at n; n="$(date +%s)"
-  v="$(jq -r --arg k "$k" '.[$k].v // ""' "$f" 2>/dev/null || true)"; at="$(jq -r --arg k "$k" '.[$k].at // 0' "$f" 2>/dev/null || echo 0)"
-  if [ -n "$v" ] && [ $((n - at)) -lt 1800 ]; then printf '%s\n' "$v"; return 0; fi
-  v="$("$FLEET_GH" api "repos/$1/branches/$2/protection/required_status_checks" --jq '.strict' 2>/dev/null || true)"
-  case "$v" in true | false) ;; *) v=unknown ;; esac
-  mkdir -p "$FLEET_STATE_DIR" 2>/dev/null || true
-  { jq -c --arg k "$k" --arg v "$v" --argjson n "$n" '(. // {}) + {($k): {v: $v, at: $n}}' "$f" 2>/dev/null || jq -nc --arg k "$k" --arg v "$v" --argjson n "$n" '{($k): {v: $v, at: $n}}'; } >"$f.tmp" 2>/dev/null && mv "$f.tmp" "$f" || true
-  printf '%s\n' "$v"
+  "$FLEET_GH" pr view "$1" --json state,mergeable,statusCheckRollup,headRefOid,body,url,isDraft
 }
 
 # PR_DEFS: jq definitions for whether a PR is ready to merge, the one rule tick's pr_ready and the merge queue
@@ -655,8 +624,7 @@ repo_strict() {
 #   pr_missing($signoff; $nociok)   what keeps it from being ready, [] when it is ready: its state when not open,
 #                                   "no sign-off", "signed <sha7> ≠ head", "CI pending", "CI red", "no CI checks",
 #                                   "conflicting", "mergeable unknown" (GitHub still computing: never read as
-#                                   conflicting), "behind main" (mergeStateStatus BEHIND; forge_pr_json and queue.sh drop it
-#                                   for a repo that does not require up-to-date branches), "draft", "held". Ready: open, the tester's signed SHA is the head
+#                                   conflicting), "draft", "held". Ready: open, the tester's signed SHA is the head
 #                                   (a short SHA counts as the full one it starts), CI green or none, mergeable, not a
 #                                   draft, not held.
 #   pr_missing($signoff; $nociok; $comment)   the same, plus "comment not answered" when $comment is true: a comment on
@@ -680,7 +648,6 @@ PR_DEFS='def pr_signoff($rows; $team; $url): [$rows[] | select(type == "object" 
        (if $so == "" then "no sign-off" elif ($head != "" and ($head | startswith($so))) | not then "signed \($so[0:7]) ≠ head" else empty end),
        (if $ci == "pending" then "CI pending" elif $ci == "red" then "CI red" elif $ci == "unknown" then "no CI checks" else empty end),
        (if .mergeable == "CONFLICTING" then "conflicting" elif .mergeable != "MERGEABLE" then "mergeable unknown" else empty end),
-       (if .mergeStateStatus == "BEHIND" then "behind main" else empty end),
        (if .isDraft == true then "draft" else empty end),
        (if pr_held then "held" else empty end)];
   def pr_missing($signoff; $nociok; $comment): pr_missing($signoff; $nociok) + (if $comment == true then ["comment not answered"] else [] end);
@@ -747,15 +714,14 @@ summary_for_label() {
     def best: tiers | reduce .[] as $x (null; if . == null or ($x | length) > length then $x else . end);
     .[:12] | best'
 }
-# plan_files <plan file>: the paths of the Files blocks of a planner's plan, one per line: a line `Files:` or a heading such
-# as `### Files (PR B)` (bold is fine), then list lines (`- path`, a note after the path is ignored) up to the first line
-# that is not one. A plan with one block per PR gives the paths of all of them.
+# plan_files <plan file>: the paths of the Files: block of a planner's plan, one per line: a line `Files:` (a heading or
+# bold is fine), then list lines (`- path`, a note after the path is ignored) up to the first line that is not one.
 plan_files() {
   awk '
     on && /^[[:space:]]*[-*][[:space:]]+/ { l = $0; sub(/^[[:space:]]*[-*][[:space:]]+/, "", l); gsub(/`/, "", l); sub(/[[:space:]].*$/, "", l); if (l != "") print l; seen = 1; next }
-    on && /^[[:space:]]*$/ { if (seen) on = 0; next }
-    on { on = 0 }
-    /^[#*[:space:]]*Files([[:space:]]*\([^)]*\))?[*[:space:]]*:?[*[:space:]]*$/ { on = 1; seen = 0 }' "$1" | awk 'NF && !s[$0]++'
+    on && /^[[:space:]]*$/ { if (seen) exit; next }
+    on { exit }
+    /^[#*[:space:]]*Files:?[*[:space:]]*:?[*[:space:]]*$/ { on = 1; seen = 0 }' "$1" | awk 'NF && !s[$0]++'
 }
 # plan_file_map <rows json>: JSON {team: ["owner/name:path", ...]} (6 paths at most) for each team of the rows that has a
 # plan file with a Files: block and no PR yet: what fleet_summary publishes so another machine's overlap check sees it.
@@ -1236,16 +1202,14 @@ roles_line() {
         elif .status == "Zombie" then "✗ (did not start)" else "✓" end)) | join(" ")'
 }
 
-# render_table [--queue <queue JSON>] [--peers <rows JSON>] [--machines] [--terse] [team...]: the team table of the registry as it stands (no
+# render_table [--queue <queue JSON>] [--peers <rows JSON>] [team...]: the team table of the registry as it stands (no
 # herdr call): the summary line ("3 teams · 2 working · 1 blocked"), then one row per team that has a row not yet
 # Retired, or only the teams named, then "Waiting on you: ..." when a P0 or P1 is open, a blank line between the three
 # (reply). "No teams." when there is none. State is the worst agent state, one word (Parked when the team is parked);
 # Needs you is the team's most severe open escalation, else what its state needs, else -. A team with a PR in the
-# queue (--queue) says what the queue says ("catch up after #N") or "merge the PR": a Done team and a Parked one alike,
+# queue (--queue) says what the queue says ("rebase after #N") or "merge the PR": a Done team and a Parked one alike,
 # so parking a signed-off team changes its State and not its Needs you. A Parked team with no queue given says "merge
-# the PR" when it was parked at sign-off (parked_reason signed-off), else -. The Machine column only with --machines (status
-# --all). --terse prints only what is for the owner: one line per team that needs them (P0/P1, Stalled, Zombie, Needs input),
-# `Merge: #12 (repo), then #14 (repo).` for the queue's ready PRs, then one count line; nothing at all when nothing is for the owner.
+# the PR" when it was parked at sign-off (parked_reason signed-off), else -.
 # machine_names: JSON {machine key: display name} for the Machine column: this machine's name, and the other machines'
 # own names from their label descriptions (FLEET_PEERS_JSON, which status.sh exports after reading linear.sh peers).
 machine_names() {
@@ -1265,25 +1229,20 @@ cfg_machine_names() {
 # --peers adds the other machines' teams (status.sh builds them from their published summaries: machine, team, issue,
 # pr, state, needs, ready). The rows whose PR the queue lists go first, in the queue's order, then the rest by team.
 render_table() {
-  local rows esc only q='null' peers='[]' me room machines=false terse=false
-  while [ "${1:-}" = --queue ] || [ "${1:-}" = --peers ] || [ "${1:-}" = --machines ] || [ "${1:-}" = --terse ]; do
-    case "$1" in
-      --machines) machines=true; shift; continue ;;
-      --terse) terse=true; shift; continue ;;
-      --queue) q="$2"; printf '%s' "$q" | jq -e 'type == "object"' >/dev/null 2>&1 || q='null' ;;
-      *) peers="$2"; printf '%s' "$peers" | jq -e 'type == "array"' >/dev/null 2>&1 || peers='[]' ;;
-    esac
+  local rows esc only q='null' peers='[]' me
+  while [ "${1:-}" = --queue ] || [ "${1:-}" = --peers ]; do
+    if [ "$1" = --queue ]; then q="$2"; printf '%s' "$q" | jq -e 'type == "object"' >/dev/null 2>&1 || q='null'
+    else peers="$2"; printf '%s' "$peers" | jq -e 'type == "array"' >/dev/null 2>&1 || peers='[]'; fi
     shift 2
   done
   me="$(machine_key 2>/dev/null || echo local)"
-  room="$(slot_room | awk '{print $1 " of " $2 " running"}')" # the same count boot and the slot_free wake use
   # With no queue given (boot, park and retire replies), the last queue tick or status kept, so a team reads the same here
   # as in fleet status (Ready when its PR is in the queue's ready list).
   if [ "$q" = null ] && [ -s "$(queue_file)" ]; then q="$(jq -c '.queue // null' "$(queue_file)" 2>/dev/null)" || q='null'; [ -n "$q" ] || q='null'; fi
   rows="$("$FLEET_SCRIPTS/registry.sh" list)" || return 1
   esc="$("$FLEET_SCRIPTS/registry.sh" escalations --open --not-retired 2>/dev/null)" || esc='[]'
   only="$(printf '%s\n' "$@" | jq -Rsc 'split("\n") | map(select(. != ""))')"
-  jq -rn --slurpfile rows <(printf '%s' "$rows") --slurpfile esc <(printf '%s' "$esc") --argjson only "$only" --argjson q "$q" --argjson peers "$peers" --arg me "$me" --argjson names "$(machine_names)" --argjson machines "$machines" --argjson terse "$terse" --arg room "$room" "$RENDER_DEFS"'
+  jq -rn --slurpfile rows <(printf '%s' "$rows") --slurpfile esc <(printf '%s' "$esc") --argjson only "$only" --argjson q "$q" --argjson peers "$peers" --arg me "$me" --argjson names "$(machine_names)" "$RENDER_DEFS"'
     $rows[0] as $rows | $esc[0] as $esc
     | def qready($u): ([($q.ready // [])[] | select(.url == $u)] | first);
       def shown: ($only | length) == 0 or (. as $t | $only | index($t) != null);
@@ -1306,23 +1265,14 @@ render_table() {
     | ([$esc[] | select(((.severity | IN("P0", "P1")) or (.parked // false)) and (.team | shown))
            | if (.parked // false) then "\(.name) \(.severity | sev) parked: \(.message | md) (rec: \((.options // [])[0] // "none" | md))" else "\(.name) \(.severity | sev): \(.message | .[0:60] | md)" end]
           | if length > 0 then "Waiting on you: " + join("; ") else null end) as $wait
-    | if $terse then
-        ([$t[] | select(.needs != "-" and .needs != "merge the PR" and (.needs | startswith("catch up after") | not) and (.needs | startswith("on hold") | not)) | "\(.team): \(.needs)"]) as $need
-        | ((($q.ready // []) | map(.url | capture("^https?://[^/]+/[^/]+/(?<r>[^/]+)/(pull|merge_requests)/(?<n>[0-9]+)") | "#\(.n) (\(.r))")) as $m
-          | if ($m | length) == 0 then null else "Merge: " + ($m | join(", then ")) + "." end) as $merge
-        | ([$t[].state | sub(" \\(stale .*$"; "")]) as $s
-        | if ($need | length) == 0 and $merge == null then empty
-          else [$need[0:5][], (if ($need | length) > 5 then "+\($need | length - 5) more need you" else empty end), ($merge // empty), "\([$s[] | select(. == "Working" or . == "Idle" or . == "Waiting" or . == "Stalled")] | length) running · \([$s[] | select(. == "Ready")] | length) ready · \($need | length) need you"] | join("\n") end
-      elif ($t | length) == 0 then ["No teams.", ($esc | map(select(.parked // false)) | if length > 0 then ($wait // empty) else empty end)] | join("\n\n") else
+    | if ($t | length) == 0 then ["No teams.", ($esc | map(select(.parked // false)) | if length > 0 then ($wait // empty) else empty end)] | join("\n\n") else
         [([$t | length | "\(.) team\(if . == 1 then "" else "s" end)"]
           + ([$t[].state | sub(" \\(stale .*$"; "")] as $s | ["Working", "Idle", "Waiting", "Stalled", "Ready", "Parked", "Done"]
             | map(. as $w | group as $g | ([$s[] | select(group == $g)] | length) as $n | select($n > 0) | "\($n) \($g)"))
           | join(" · ")
-          + ([$rows[] | select(.tier != "Orchestrator" and .status != "Retired" and .fixing == "true" and (.team | shown)) | .team] | unique | length | if . > 0 then " · \(.) fixing" else "" end) + " · " + $room),
-         (if $machines then ["| Team | Machine | Issue | PR | State | Needs you |", "|---|---|---|---|---|---|",
-             ($t[] | "| \(.team | md) | \($names[.machine] // .machine | md) | \(.issue) | \(.pr) | \(.state | md) | \(.needs | md) |")]
-           else ["| Team | Issue | PR | State | Needs you |", "|---|---|---|---|---|",
-             ($t[] | "| \(.team | md) | \(.issue) | \(.pr) | \(.state | md) | \(.needs | md) |")] end | join("\n")),
+          + ([$rows[] | select(.tier != "Orchestrator" and .status != "Retired" and .fixing == "true" and (.team | shown)) | .team] | unique | length | if . > 0 then " · \(.) fixing" else "" end)),
+         (["| Team | Machine | Issue | PR | State | Needs you |", "|---|---|---|---|---|---|",
+           ($t[] | "| \(.team | md) | \($names[.machine] // .machine | md) | \(.issue) | \(.pr) | \(.state | md) | \(.needs | md) |")] | join("\n")),
          ($wait // empty)]
         | join("\n\n")
       end'
@@ -1355,21 +1305,17 @@ render_escalations() {
     end'
 }
 
-# render_queue <queue.sh JSON> [--all]: "Merge in this order:" and | # | PR | Issue | Why this order | After merge | (with a Machine column and every Not ready PR on its own line under --all), each
+# render_queue <queue.sh JSON>: "Merge in this order:" and | # | PR | Issue | Machine | Why this order | After merge |, each
 # PR its URL ("Merge in this order: none ready." when nothing is), then "Not ready: <url> ✗ <missing> · ✗
 # ..." per open PR that is not, "On hold: <url> - <note>" per PR the owner holds (fleet hold), then the queue's notes, a blank line between any two (reply). Nothing at all when
 # no PR is open.
 render_queue() {
-  jq -r --argjson names "$(machine_names)" --arg all "${2:-}" 'if (.ready | length) == 0 and (.not_ready | length) == 0 and ((.on_hold // []) | length) == 0 then empty else
+  jq -r --argjson names "$(machine_names)" 'if (.ready | length) == 0 and (.not_ready | length) == 0 and ((.on_hold // []) | length) == 0 then empty else
       [(if (.ready | length) == 0 then "Merge in this order: none ready." else "Merge in this order:" end),
        (if (.ready | length) == 0 then empty else
-         (if $all == "--all" then ["| # | PR | Issue | Machine | Why this order | After merge |", "|---|---|---|---|---|---|",
-           (.ready[] | "| \(.n) | \(.pr) | \(.issue) | \($names[.machine // ""] // .machine // "-" | gsub("\\|"; "/")) | \(.why) | \(.after) |")]
-          else ["| # | PR | Issue | Why this order | After merge |", "|---|---|---|---|---|",
-           (.ready[] | "| \(.n) | \(.pr) | \(.issue) | \(.why) | \(.after) |")] end | join("\n")) end),
-       (if $all == "--all" then (.not_ready[] | "Not ready: \(.pr) \(.missing | map("✗ " + .) | join(" · "))")
-        elif (.not_ready | length) == 0 then empty
-        else "Not ready: " + ([.not_ready[0:3][] | "\(.pr) \(.missing | map("✗ " + .) | join(" · "))"] | join("; ")) + (if (.not_ready | length) > 3 then "; +\((.not_ready | length) - 3) more (fleet status --all)" else "" end) end),
+         (["| # | PR | Issue | Machine | Why this order | After merge |", "|---|---|---|---|---|---|",
+           (.ready[] | "| \(.n) | \(.pr) | \(.issue) | \($names[.machine // ""] // .machine // "-" | gsub("\\|"; "/")) | \(.why) | \(.after) |")] | join("\n")) end),
+       (.not_ready[] | "Not ready: \(.pr) \(.missing | map("✗ " + .) | join(" · "))"),
        ((.on_hold // [])[] | "On hold: \(.pr)\(if (.note // "") != "" then " - " + .note else "" end)"),
        (.notes[] | "\(.).")]
       | join("\n\n")
@@ -1512,7 +1458,7 @@ render_notice() {
       if [ -n "$d" ]; then n="Catch-up refused ($d): bring the team back when a slot frees, then tell its lead to merge main into the PR"
       elif [ "$(jq -r '.lead_told == false' <<<"$e")" = true ]; then n="Lead not reached: tell it to merge main into the PR and have the tester sign off again"
       else n="Lead told to merge main into the PR and have the tester sign off again"; fi
-      render_line event event=Conflicting name="$name" what="$(pr_link "$url") $(if [ "$(jq -r '.detail // ""' <<<"$e")" = "behind main" ]; then printf 'is behind main'; else printf 'conflicts '; if [ -n "$o" ]; then printf 'after %s merged' "$o"; else printf 'with main'; fi; fi)" next="$n" ;;
+      render_line event event=Conflicting name="$name" what="$(pr_link "$url") conflicts $(if [ -n "$o" ]; then printf 'after %s merged' "$o"; else printf 'with main'; fi)" next="$n" ;;
     input_pending) render_line input_pending name="$name" text="$(jq -r '.detail // ""' <<<"$e")" ;;
     pr_opened) render_line pr_opened pr="$(pr_link "$url")" issue="$(team_issue "$team")" told="Lead not reached: tell it to start the tester" ;;
     dead) render_line event event=Dead name="$name" what="its agent is gone" next="Tick respawns it once in $(const_int RESPAWN_WINDOW_HOURS 6)h (after herdr's resume window when the server just restarted), then escalates P1" ;;
@@ -1664,20 +1610,16 @@ notices_show() {
   notices_lock || return 0
   n="$(wc -l <"$f" | tr -d ' ')"; s="$(cat "$f.shown" 2>/dev/null || true)"
   case "$s" in "" | *[!0-9]*) s=0 ;; esac; [ "$s" -le "$n" ] || s=0
-  local room; room="$(slot_room 2>/dev/null | awk '{print $3}')"
-  [ "$s" -ge "$n" ] || tail -n +$((s + 1)) "$f" | jq -Rrn --slurpfile reg <(cat "$FLEET_REGISTRY" 2>/dev/null || echo '{}') --slurpfile q <(cat "$(queue_file)" 2>/dev/null || echo '{}') --arg room "${room:-ok}" --argjson holds "$(holds_json)" "$ESC_DEFS"'
+  [ "$s" -ge "$n" ] || tail -n +$((s + 1)) "$f" | jq -Rrn --slurpfile reg <(cat "$FLEET_REGISTRY" 2>/dev/null || echo '{}') --argjson holds "$(holds_json)" "$ESC_DEFS"'
     ($reg[0] // {}) as $r | [($r.agents // {})[] | select(type == "object" and .status != "Retired")] as $rows
     | [($r.agents // {})[] | select(type == "object") | .name as $n | escs[] | select(.resolved_at == null) | "\($n)|\(.id)"] as $open
     | (($r.prefs // {}).version_ok // "") as $ok
-    | (($q[0].queue // null) | if . == null then null else [(.ready // [])[] | .url] end) as $qready
     | def handled: . as $x | ($x.team // "") as $t | [$rows[] | select(.team == $t)] as $g
         | ($t != "" and ($g | length) == 0)
           or ($t != "" and ($x.url // "") != "" and ([$g[] | .pr // empty] | index($x.url)) == null)
           or ($t != "" and ($x.issue // "") != "" and ([$g[] | .issue // empty] | index($x.issue)) == null)
           or (($x.esc // "") != "" and ($open | index($x.esc)) == null)
           or ($x.type == "pr_ready" and ($x.url // "") != "" and ($holds | has($x.url)))
-          or ($x.type == "pr_ready" and ($x.url // "") != "" and $qready != null and ($qready | index($x.url)) == null)
-          or ($x.type == "slot_free" and $room != "ok")
           or ($x.type == "stale_version" and ($x.to // "") != "" and $ok == $x.to)
           or (($x.type == "failed" or $x.type == "brief_failed") and ([$rows[] | select(.name == $x.name and .status == "Failed")] | length) == 0);
       def newer($x; $y): ($x.type == "slot_free" and $y.type == "slot_free") or ($y.url == $x.url and ($x.url // "") != "" and (
@@ -1698,13 +1640,13 @@ notices_show() {
 # each by priority (urgent first, none last) then identifier, then the skipped list; an issue a registry row holds moves to
 # skipped as `held`.
 render_candidates() {
-  jq -r --argjson held "${2:-[]}" --arg sk "${3:-}" '
+  jq -r --argjson held "${2:-[]}" '
     def p: if . == 0 or . == null then "-" else "P\(.)" end;
     ([.bootable[] | select(.id as $i | $held | index($i) | not)]) as $b
     | (.skipped + [.bootable[] | select(.id as $i | $held | index($i)) | {id, reason: "held"}]) as $s
-    | (if ($b | length) == 0 then "Nothing bootable." + (if $sk == "--skipped" or ($s | length) == 0 then "" else " \($s | length) skipped (fleet candidates --skipped)." end)
+    | (if ($b | length) == 0 then "Nothing bootable."
        else ($b | sort_by([(if .priority == 0 then 9 else .priority end), (.id | sub("^.*-"; "") | tonumber? // 0)])[] | "- \(.id) · \(.priority | p) · \(.title) · \(.reason)") end),
-      (if $sk == "--skipped" then "skipped: " + (if ($s | length) == 0 then "none" else ($s | sort_by(.id | sub("^.*-"; "") | tonumber? // 0) | map("\(.id) \(.reason)") | join(", ")) end) else empty end)' <<<"$1"
+      "skipped: " + (if ($s | length) == 0 then "none" else ($s | sort_by(.id | sub("^.*-"; "") | tonumber? // 0) | map("\(.id) \(.reason)") | join(", ")) end)' <<<"$1"
 }
 
 # fleet_base_ref <repo>: the ref a team's worktrees branch from, printed on stdout. It fetches origin first (only

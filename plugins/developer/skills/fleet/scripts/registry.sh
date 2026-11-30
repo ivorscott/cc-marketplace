@@ -202,10 +202,6 @@ case "$cmd" in
       esac
     done
     exists "$name"
-    # A tester's Partial is not a sign-off: it must say why, item by item (what could not be verified and the reason).
-    case "$name:$outcome" in
-      */tester:Partial) [ "${#summary}" -ge 20 ] || die "a tester's Partial needs --summary naming each UNVERIFIED item with its reason" "Add the reasons, or sign off with registry.sh signoff when everything passed" ;;
-    esac
     update --arg n "$name" --arg o "$outcome" --arg s "$summary" --arg t "$(now)" \
       '.agents[$n] += {status: "Done", outcome: $o, summary: $s, done_at: $t, updated_at: $t}'
     notify "fleet: $name done" "$outcome${summary:+ — $summary}"
