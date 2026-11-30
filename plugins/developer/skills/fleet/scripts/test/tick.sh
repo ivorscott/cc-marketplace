@@ -330,6 +330,24 @@ tick_comment_prefix() { # tick's comment filter: the lead's [fleet] PR opened: c
     "$(grep -c '\[fleet\] PR opened:' "$SCRIPTS/../templates/build.json" "$SCRIPTS/../rules/house.md" | cut -d: -f2 | paste -sd, -)" "1,1"
 }
 
+tick_planner_partial() { # a Done planner's plan reaches the lead once (also a plan with one Files heading per PR); a tester's Partial is told, once
+  tk_fresh plpart; local R="$TKD/repo-plpart"; rm -rf "$R"; mkdir -p "$R/.fleet/plan"; git init -q -b main "$R"; git -C "$R" remote add origin https://github.com/acme/app.git
+  printf '# Plan\n\n### Files (PR B)\n- a/one.sh\n- a/two.sh  note\n\n### Files (PR A)\n- b/three.sh\n' >"$R/.fleet/plan/pp.md"
+  eq "plan files: one block per PR: all paths are read" "$(bash -c '. "$1/common.sh"; plan_files "$2"' _ "$SCRIPTS" "$R/.fleet/plan/pp.md" | paste -sd, -)" "a/one.sh,a/two.sh,b/three.sh"
+  export FLEET_PEERS_JSON='[]'
+  tk_row pp/lead Lead Idle "{\"issue\":\"DEV-1\",\"repo\":\"$R\"}"; tk_row pp/planner Worker Working "{\"repo\":\"$R\"}"
+  tk_row pp/tester Worker Working "{\"repo\":\"$R\"}"
+  pp_told() { grep -c "^agent prompt pp-lead .*$1" "$HERDR_LOG" || true; }
+  tk >/dev/null; "$REG" set pp/planner status=Done done_at=2026-10-24T09:00:00Z outcome=Shipped summary=plan >/dev/null
+  tk >/dev/null; tk >/dev/null
+  eq "planner done: the lead gets the overlap answer from the plan once, and the check ran" "$(pp_told 'Overlap check: none'):$(pp_told 'could not run')" "1:0"
+  FLEET_ROLE=tester FLEET_NAME=pp/tester "$REG" done pp/tester --outcome Partial --summary "" >/dev/null 2>&1; eq "tester done: a Partial with no reasons is refused" "$?" 1
+  "$REG" done pp/tester --outcome Partial --summary "browser check UNVERIFIED: no browser here; db check UNVERIFIED: no cluster" >/dev/null 2>&1
+  tk >/dev/null; tk >/dev/null
+  eq "tester done: a Partial with reasons tells the lead there is no sign-off, once" "$(pp_told 'No sign-off')" 1
+  unset FLEET_PEERS_JSON
+}
+
 tick_suite() {
   tick_opened
   tick_misc
@@ -351,4 +369,6 @@ tick_suite() {
   tick_lead_events
   tick_one_signoff
   tick_comment_prefix
+
+  tick_planner_partial
 }
