@@ -171,7 +171,7 @@ if [ -n "$scope_arg" ]; then
 fi
 
 # Concurrency cap: max_teams live teams (Parked teams do not count), and one team per repo.
-cap="$(max_teams)"; live="$(live_team_count "$team")"
+read -r live cap _ <<<"$(slot_room "$team")"
 if [ "${FLEET_FORCE:-}" != "1" ]; then
   if [ "$live" -ge "$cap" ]; then
     die "booting $team would be live team number $((live + 1)); max_teams=$cap (park or retire one, set FLEET_FORCE=1, or raise max_teams in $FLEET_CONFIG_DIR/config.toml)"

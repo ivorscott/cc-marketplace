@@ -205,7 +205,7 @@ if [ -n "$team" ]; then render_agent_table "$team" || die "no team $team" "Run f
 # then the footer lines that apply, each a block of the reply.
 # The merge queue (queue.sh) when any PR is open: the one tick built, while it is fresh (common.sh fleet_queue). Built
 # before the notices (a ready notice is dropped when its PR is no longer ready in it) and the table, which says
-# "rebase after #N" in the Needs you cell of a team whose PR waits behind another.
+# "catch up after #N" in the Needs you cell of a team whose PR waits behind another.
 q=""; $problems || q="$(fleet_queue 2>/dev/null)" || { q=""; warn "the merge queue could not be built"; }
 # This machine's PRs only, unless --all: the other machines' own sessions report theirs.
 if ! $all && [ -n "$q" ]; then

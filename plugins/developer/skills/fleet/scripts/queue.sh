@@ -25,8 +25,8 @@
 #      #N"), a "Depends on <PR url>" line in the dependent's body ("<repo> #N uses its contract"), a "Merge after #N"
 #      (or <PR url>, or "Stacked on") line ("<repo> #N merges after it"). The dependent
 #      says "needs <repo> #N". A PR whose dependency is not ready waits ("waits for <repo> #N"); a cycle is named.
-#   2. fewest rebases: PRs of the same repo that share changed files or a migration number (the numeric prefix of a file under a
-#      migrations/ directory) go in ascending order of how many others they overlap; the later one gets "rebase
+#   2. fewest catch-ups: PRs of the same repo that share changed files or a migration number (the numeric prefix of a file under a
+#      migrations/ directory) go in ascending order of how many others they overlap; the later one gets "catch up
 #      after #N", or "renumber migration after #N" for a migration clash.
 #   3. oldest first.
 set -euo pipefail
@@ -59,12 +59,16 @@ if ! command -v "$FLEET_GH" >/dev/null 2>&1; then
   exit 0
 fi
 
-noci="$(config_list no_pr_ci)"; fields=number,url,state,title,headRefOid,headRefName,baseRefName,mergeable,isDraft,statusCheckRollup,body,createdAt,files,isCrossRepository
+noci="$(config_list no_pr_ci)"; fields=number,url,state,title,headRefOid,headRefName,baseRefName,mergeable,mergeStateStatus,isDraft,statusCheckRollup,body,createdAt,files,isCrossRepository
 # One read-only list of the open PRs per repo. A repo GitHub cannot list leaves its rows' PRs "GitHub unreadable".
 open='[]'
 while IFS= read -r slug; do
   [ -n "$slug" ] || continue
   if l="$("$FLEET_GH" pr list --repo "$slug" --state open --limit 200 --json "$fields" 2>/dev/null)" && jq -e 'type == "array"' >/dev/null 2>&1 <<<"$l"; then
+    # a PR behind its base counts only where the repo requires up-to-date branches (repo_strict; unreadable counts as required)
+    for b in $(jq -r '[.[] | select(.mergeStateStatus == "BEHIND") | .baseRefName // "main"] | unique[]' <<<"$l"); do
+      [ "$(repo_strict "$slug" "$b")" != false ] || l="$(jq -c --arg b "$b" 'map(if (.baseRefName // "main") == $b then del(.mergeStateStatus) else . end)' <<<"$l")"
+    done
     open="$(jq -c --arg s "$slug" --slurpfile l <(printf '%s' "$l") '. + [{slug: $s, ok: true, prs: $l[0]}]' <<<"$open")"
   else open="$(jq -c --arg s "$slug" '. + [{slug: $s, ok: false, prs: []}]' <<<"$open")"; fi
 done <<<"$slugs"
@@ -147,13 +151,13 @@ jq -c --argjson notes "$notes" --argjson holds "$(holds_json)" --slurpfile block
       | ([$edges[] | select(.to == $x.i) | $all[.from] | "needs \(ref)"] | first) as $needs
       | ([$before[] | . as $b | select(($nodes[$b] | repo) == ($x | repo) and ((($x | migs) - (($x | migs) - ($nodes[$b] | migs))) | length > 0)) | "#\($nodes[$b].number)"]) as $renum
       | ([$before[] | . as $b | select(($ov[$x.i | tostring] | index($b)) != null or ([$edges[] | select(.from == $b and .to == $x.i and (.why | startswith("base of")))] | length) > 0)
-          | "#\($nodes[$b].number)"] - $renum) as $rebase
+          | "#\($nodes[$b].number)"] - $renum) as $catchup
       | ([$nodes[] | select((.i | IN($rids[]) | not) and repo == ($x | repo) and ((([.files[]] - ([.files[]] - $x.files)) | length) > 0)) | ref]) as $notyet
       | {n: ($k + 1), url: $x.url, pr: pr_cell($x.url), issue: issue_cell($x.issue; $x.issue_url; $x.issue_title), machine: $x.machine,
-         why: (($dependents // $needs // (if ($ov[$x.i | tostring] | length) > 0 then "fewest rebases" else "oldest first" end))
+         why: (($dependents // $needs // (if ($ov[$x.i | tostring] | length) > 0 then "fewest catch-ups" else "oldest first" end))
                + (if ($notyet | length) > 0 then "; touches the same files as \($notyet | join(", ")) (not ready yet)" else "" end)),
          after: (if ($renum | length) > 0 then "renumber migration after \($renum | join(", "))"
-                 elif ($rebase | length) > 0 then "rebase after \($rebase | join(", "))" else "—" end)}],
+                 elif ($catchup | length) > 0 then "catch up after \($catchup | join(", "))" else "—" end)}],
      not_ready: [$nodes[] | select((.held // false) | not) | select((.missing | length) > 0 or (.waits | length) > 0 or .cycle != null)
       | {url, pr: pr_cell(.url), machine, missing: (.missing + (.waits | map("waits for " + .)) + (if .cycle != null then ["dependency cycle with \(.cycle)"] else [] end))}],
      on_hold: [$nodes[] | select(.held // false) | {url, pr: pr_cell(.url), machine, note}],
