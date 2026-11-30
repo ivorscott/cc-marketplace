@@ -35,8 +35,8 @@ done contract, escalation, caps, guards and debrief; mechanics that are not rout
   reword it into bullets or prose. The only lines you fill yourself are "Booting …" and "Nothing bootable …", from
   their templates.
 - **Short replies:** `fleet status` is relayed whole, as it is. Everything else you say is one line per thing done: what,
-  which team, the PR link (`Decided build-api on <PR url>.` · `Told build-api to catch up with main.` · `Retired build-api.` ·
-  `Installed 5.0.3; type /reload-plugins.`). No reason, no background, no retelling a message you received, no "nothing to do".
+  which team, the PR link (`Decided build-api/lead <id> on <PR url>.` · `Told build-api to catch up with main.` · `Retired build-api.` ·
+  `Installed <version>; type /reload-plugins.`). No reason, no background, no retelling a message you received, no "nothing to do".
   A second line only for what the owner must do or answer. The details stay on disk, not in the chat: when the owner asks
   why or what, fetch them then (`$F/fleet decide <team> <id> --show` for a decision, `$F/fleet status <team>` for a team).
 
