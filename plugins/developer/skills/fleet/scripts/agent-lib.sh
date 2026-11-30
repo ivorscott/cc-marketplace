@@ -11,7 +11,7 @@ render() { # render <text> <name> <worktree> <workers>
   s="${s//\{\{workers\}\}/$4}"; s="${s//\{\{registry\}\}/$registry}"; s="${s//\{\{scripts\}\}/$FLEET_SCRIPTS}"
   s="${s//\{\{push_branch\}\}/${push_branch:-fleet/<slug>}}"
   s="${s//\{\{issue_url\}\}/${issue_url:-<the full URL of the issue>}}"
-  case "$s" in *'{{catch_up}}'*) s="${s//\{\{catch_up\}\}/$(catch_up)}" ;; esac # merge origin/main, never a rebase (common.sh)
+  case "$s" in *'{{catch_up}}'*) s="${s//\{\{catch_up\}\}/$(catch_up)}" ;; esac # rebase or, overnight, merge (common.sh)
   printf '%s' "$s"
 }
 

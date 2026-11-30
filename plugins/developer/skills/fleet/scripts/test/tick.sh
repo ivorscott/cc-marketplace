@@ -16,16 +16,15 @@ case "$1 $2" in
   "pr view") cat "$TK_GHD/${3##*/}.json" 2>/dev/null || exit 1 ;;
   "pr list") cat "$TK_GHD/list.json" 2>/dev/null || echo "[]" ;;
   "run list") echo "[]" ;;
-  "api repos"*) cat "$TK_GHD/strict.txt" 2>/dev/null || exit 1 ;;
 esac
 S
 chmod +x "$TKD/gh-shim"
 TK_GREEN='[{"__typename":"CheckRun","status":"COMPLETED","conclusion":"SUCCESS"}]'
 TK_RED='[{"__typename":"CheckRun","status":"COMPLETED","conclusion":"FAILURE"}]'
-# tk_pr <n> <state> <mergeable> <checks> <head> [body] [mergeStateStatus]: the PR's `gh pr view` answer
+# tk_pr <n> <state> <mergeable> <checks> <head> [body]: the PR's `gh pr view` answer
 tk_pr() {
-  jq -cn --argjson n "$1" --arg s "$2" --arg m "$3" --argjson r "$4" --arg h "$5" --arg b "${6:-ok}" --arg ms "${7:-CLEAN}" \
-    '{number: $n, state: $s, mergeable: $m, mergeStateStatus: $ms, statusCheckRollup: $r, headRefOid: $h, body: $b, url: "https://github.com/acme/app/pull/\($n)",
+  jq -cn --argjson n "$1" --arg s "$2" --arg m "$3" --argjson r "$4" --arg h "$5" --arg b "${6:-ok}" \
+    '{number: $n, state: $s, mergeable: $m, statusCheckRollup: $r, headRefOid: $h, body: $b, url: "https://github.com/acme/app/pull/\($n)",
       isDraft: false, headRefName: "fleet/x", baseRefName: "main", createdAt: "2026-10-24T08:00:00Z", files: [], title: "t"}' >"$TK_GHD/$1.json"
 }
 # tk_row <team/role> <tier> <status> [extra json]: one registry row; its herdr state is idle unless set in $AS
@@ -313,43 +312,6 @@ tick_lead_events() { # 5.0: what happened goes to the lead on the tick it happen
   eq "lead events: nothing is sent twice" "$(le_told 'builder reported done'):$(le_told 'signed .* off at'):$(le_told 'is green'):$(le_told 'is ready')" "1:1:1:1"
 }
 
-tick_status_counts() { # a PR behind its base, a Ready team flipped back to Working, a stale ready notice and the word "rebase"
-  tk_fresh counts; tk_team bh 61; "$REG" signoff bh/tester https://github.com/acme/app/pull/61 abc1234 >/dev/null
-  tk_pr 61 OPEN MERGEABLE "$TK_GREEN" abc1234def ok BEHIND; echo true >"$TKD/gh/strict.txt"
-  jq -s . "$TK_GHD/61.json" >"$TK_GHD/list.json"
-  local e; e="$(tk)"
-  eq "behind: with up-to-date branches required it is not ready, and its lead's team is told it is behind main" \
-    "$(tkn "$e" pr_ready):$(printf '%s' "$e" | jq -r '[.[] | select(.type == "pr_conflicting") | .detail] | join(",")')" "0:behind main"
-  eq "behind: and not told again for the same head" "$(tkn "$(tk)" pr_conflicting)" 0
-  eq "behind: the queue lists it under Not ready as behind main" "$("$SCRIPTS/queue.sh" | jq -r '[.not_ready[] | select(.missing | index("behind main"))] | length')" 1
-  tk_fresh counts2; tk_team bh 61; "$REG" signoff bh/tester https://github.com/acme/app/pull/61 abc1234 >/dev/null
-  tk_pr 61 OPEN MERGEABLE "$TK_GREEN" abc1234def ok BEHIND; echo false >"$TKD/gh/strict.txt"; jq -s . "$TK_GHD/61.json" >"$TK_GHD/list.json"
-  eq "behind: with up-to-date branches not required the same PR is ready" "$(tkn "$(tk)" pr_ready)" 1
-  tk_fresh counts3; tk_team sl 62; tk_pr 62 OPEN MERGEABLE "$TK_GREEN" abc1234def
-  "$REG" signoff sl/tester https://github.com/acme/app/pull/62 abc1234 >/dev/null; jq -s . "$TK_GHD/62.json" >"$TK_GHD/list.json"; tk >/dev/null
-  eq "slots: a Ready team holds no slot" "$(bash -c '. "$1/common.sh"; live_team_count' _ "$SCRIPTS")" 0
-  "$REG" set sl/builder status=Working >/dev/null
-  eq "slots: the same team with its builder Working again holds one, whatever the cached queue says; room follows" "$(bash -c '. "$1/common.sh"; live_team_count; slot_room' _ "$SCRIPTS" | paste -sd' ' -)" "1 1 3 ok"
-  # cap 2, two live teams (one a Ready team flipped back to Working): no slot_free, and boot and status say the same count
-  tk_fresh counts4; gcfg 'max_teams = 2'; local R="$TKD/repo-cap"; rm -rf "$R"; git init -q -b main "$R"; git -C "$R" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
-  tk_team sl 62; tk_row cp/lead Lead Working '{"issue":"DEV-2"}'; tk_pr 62 OPEN MERGEABLE "$TK_GREEN" abc1234def
-  "$REG" signoff sl/tester https://github.com/acme/app/pull/62 abc1234 >/dev/null; jq -s . "$TK_GHD/62.json" >"$TK_GHD/list.json"; tk >/dev/null
-  "$REG" add '{"name":"orchestrator","team":"orchestrator","tier":"Orchestrator","status":"Working","herdr_ref":"orc","pane":"porc","target_teams":"3"}' >/dev/null
-  "$REG" set sl/builder status=Working >/dev/null; echo working >"$AS/sl-builder"; echo working >"$AS/cp-lead"
-  eq "slots: at the cap, no slot_free" "$(tkn "$(tk)" slot_free)" 0
-  eq "slots: boot refuses at the same count status shows" \
-    "$("$SCRIPTS/boot.sh" build zz "$R" task 2>&1 | grep -c 'live team number 3; max_teams=2'):$(FLEET_STATUS_LOCAL=1 "$SCRIPTS/status.sh" 2>/dev/null | grep -c '2 of 2 running')" "1:1"
-  gcfg
-  : >"$FLEET_STATE_DIR/notices.log"
-  jq -cn '{type: "slot_free", team: "", text: "Slot free (1 of 3 teams running). Pick the next issue and boot it."}' >>"$FLEET_STATE_DIR/notices.log"
-  eq "notices: a slot_free notice is dropped once the slot is gone" "$(gcfg 'max_teams = 2'; FLEET_STATUS_LOCAL=1 "$SCRIPTS/status.sh" 2>/dev/null | grep -c 'Slot free')" 0
-  gcfg
-  : >"$FLEET_STATE_DIR/notices.log"
-  jq -cn '{type: "pr_ready", team: "sl", url: "https://github.com/acme/app/pull/99", text: "Ready to merge: #99."}' >>"$FLEET_STATE_DIR/notices.log"
-  eq "notices: a ready notice for a PR the queue no longer lists is not shown" "$(FLEET_STATUS_LOCAL=1 "$SCRIPTS/status.sh" 2>/dev/null | grep -c 'Ready to merge: #99')" 0
-  eq "no user-facing text says rebase" "$(grep -rliI rebase "$SCRIPTS/test/golden" "$SCRIPTS/../references" "$SCRIPTS/../README.md" "$SCRIPTS/../SKILL.md" | wc -l | tr -d ' ')" 0
-}
-
 tick_planner_partial() { # a Done planner's plan reaches the lead once (also a plan with one Files heading per PR); a tester's Partial is told, once
   tk_fresh plpart; local R="$TKD/repo-plpart"; rm -rf "$R"; mkdir -p "$R/.fleet/plan"; git init -q -b main "$R"; git -C "$R" remote add origin https://github.com/acme/app.git
   printf '# Plan\n\n### Files (PR B)\n- a/one.sh\n- a/two.sh  note\n\n### Files (PR A)\n- b/three.sh\n' >"$R/.fleet/plan/pp.md"
@@ -388,7 +350,5 @@ tick_suite() {
   tick_health
   tick_lead_events
   tick_one_signoff
-  tick_status_counts
-
   tick_planner_partial
 }

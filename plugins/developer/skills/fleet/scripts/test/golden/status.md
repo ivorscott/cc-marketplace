@@ -1,4 +1,4 @@
-3 teams · 1 working · 1 ready · 1 parked · 1 of 3 running
+3 teams · 1 working · 1 ready · 1 parked
 
 | Team | Machine | Issue | PR | State | Needs you |
 |---|---|---|---|---|---|

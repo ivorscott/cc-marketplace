@@ -200,11 +200,10 @@ if [ -n "$team" ]; then render_agent_table "$team" || die "no team $team" "Run f
 
 # The fleet: the notices not shown yet, the team table (with --problems, only the teams that need someone),
 # then the footer lines that apply, each a block of the reply.
-# The merge queue (queue.sh) when any PR is open: the one tick built, while it is fresh (common.sh fleet_queue). Built
-# before the notices (a ready notice is dropped when its PR is no longer ready in it) and before the table, which says
-# "catch up after #N" in the Needs you cell of a team whose PR waits behind another.
-q=""; $problems || q="$(fleet_queue 2>/dev/null)" || { q=""; warn "the merge queue could not be built"; }
 blocks=("$(notices_show)")
+# The merge queue (queue.sh) when any PR is open: the one tick built, while it is fresh (common.sh fleet_queue). Built
+# before the table, which says "rebase after #N" in the Needs you cell of a team whose PR waits behind another.
+q=""; $problems || q="$(fleet_queue 2>/dev/null)" || { q=""; warn "the merge queue could not be built"; }
 if $problems; then
   pteams="$(printf '%s' "$out" | jq -r '[.[] | select(.tier != "Orchestrator") | .team] | unique[]')"
   if [ -n "$pteams" ]; then
