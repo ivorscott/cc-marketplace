@@ -493,15 +493,13 @@ Decided <team/lead>: <question> → <option>.
 Parked <team/lead> <id> <P0|P1|P2>: <full question>. Recommended: <first option>. Needs you: fleet decide <team/lead> <id> --answer "<your answer>".
 Already parked <team/lead> <id>. Needs you: fleet decide <team/lead> <id> --answer "<your answer>".
 Still parked for you: <team/lead> <id> <sev>: <full question>. Recommended: <option>. Needs you: fleet decide <team/lead> <id> --answer "<your answer>".
-Decided <team/worker>: <question> → <option> (same question as <id>).
-Answered <team/lead> <id>: <answer>. Team retired; not delivered.
 ```
 
 `fleet decide <team> <id>` is how the Orchestrator answers an escalation under `fleet run`: the first (recommended) option is taken,
 the lead is told, the escalation resolved with it, the decision noted (the morning report lists it under Decisions taken) and
 commented on the issue as `[fleet] Decision taken on the owner's behalf: ... Reply on this issue to overrule it.` A P0, and a
 question about merging, production, infrastructure applies, secrets or branch protection, is parked instead: the lead is told to
-set it aside and carry on (the check is on phrases such as "merge the PR" or "rotate the API key", never a bare word like "token"), and the escalation stays open and marked parked (`registry.sh park-esc`): retire and a team's next issue leave it, only `fleet decide --answer` closes it. One push goes out, the Orchestrator relays the `Parked ...` line, tick repeats it as `Still parked for you ...` every `parked_remind_hours` (default 6), and the morning report lists it under Needs your eyes until it is resolved. Nothing human-only is approved. The same question filed twice by one team has one outcome: parked with its twin, or closed with the twin's answer. An answer for a retired team is recorded and closes the question.
+set it aside and carry on, and the escalation stays open and marked parked (`registry.sh park-esc`): retire and a team's next issue leave it, only `fleet decide --answer` closes it. One push goes out, the Orchestrator relays the `Parked ...` line, tick repeats it as `Still parked for you ...` every `parked_remind_hours` (default 6), and the morning report lists it under Needs your eyes until it is resolved. Nothing human-only is approved.
 
 ### overlap
 

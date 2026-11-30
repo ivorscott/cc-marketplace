@@ -487,20 +487,6 @@ plan_overlap() {
   done < <("$registry" list ${team:+--team "$team"} | jq -r '[.[] | select(.tier != "Orchestrator" and .status != "Retired" and .status != "Parked")] | group_by(.team) | .[]
     | select(any(.[]; (.name | endswith("/planner")) and .status == "Done")) | [.[0].team, ([.[].repo // empty | select(. != "")] | first // "")] | @tsv')
 }
-# A tester that finished with outcome Partial did not sign the PR off. Its lead is told once per tester finish, so it does not
-# report "signed off" or finish the team: settle each unverified item or have the tester sign off. Not an event: nobody is woken.
-partial_told() {
-  local n t k pr
-  while IFS=$'\t' read -r n t k pr; do
-    [ -n "$n" ] || continue
-    [ "$(jq --arg k "$k" '(.partial_told // []) | index($k) == null' "$STATE_FILE")" = true ] || continue
-    "$FLEET_SCRIPTS/tell.sh" "$t/lead" "No sign-off: $n finished Partial${pr:+ on $pr}, with items it could not verify. Do not report signed off or finish the team. Settle each unverified item, or have the tester verify it and sign off, then continue." >/dev/null 2>&1 ||
-      { warn "could not tell $t/lead that $n has not signed off"; continue; }
-    st_upd --arg k "$k" '$st + {partial_told: ((($st.partial_told // []) + [$k]) | unique)}'
-  done < <("$registry" list ${team:+--team "$team"} | jq -r '. as $all | .[] | select(.tier != "Orchestrator" and .status == "Done" and (.name | endswith("/tester")) and .outcome == "Partial" and .signoff == null)
-    | .team as $t | select(any($all[]; .name == ($t + "/lead") and .status != "Done" and .status != "Retired"))
-    | [.name, .team, (.name + "|" + (.done_at // "")), (.pr // "")] | @tsv')
-}
 # The daily branch sweep (DEV-739): each repo in `repos` once a day, with branches.sh (same rules as retire). Not
 # with --team (a fleet-wide check). A repo whose sweep cannot run (no permission rule, or branches.sh failed) is not recorded
 # as done, so the next tick tries again; the warning is given once a day per repo.
@@ -538,7 +524,6 @@ step comments_answered comments_answered
 step comments_forward comments_forward
 step comments_retired comments_retired
 step plan_overlap plan_overlap
-step partial_told partial_told
 step branches_sweep branches_sweep
 
 # --- usage guard ----------------------------------------------------------------------------------

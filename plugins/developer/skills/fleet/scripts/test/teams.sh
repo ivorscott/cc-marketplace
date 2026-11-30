@@ -261,7 +261,7 @@ teams_catchup() {
 
 teams_decide() {
   tm_state decide; tm_linear; export FLEET_NOW=2026-10-29T10:00:00Z
-  local id out ids o1 o2
+  local id out
   "$REG" add '{"name":"dc-a/lead","team":"dc-a","tier":"Lead","status":"Working","herdr_ref":"dc-a-lead","pane":"p1","issue":"DEV-1"}' >/dev/null; echo working >"$AS/dc-a-lead"
   "$REG" escalate dc-a/lead P1 "which database?" "use postgres" sqlite >/dev/null 2>&1
   id="$("$REG" escalations --open | jq -r '.[0].id')"
@@ -275,23 +275,6 @@ teams_decide() {
     "$REG" escalate dc-a/lead P1 "$q" yes no >/dev/null 2>&1; id="$("$REG" escalations --open | jq -r '[.[] | select(.parked != true)][0].id')"
     eq "decide: '$q' is the human's: parked, left open" "$("$SCRIPTS/decide.sh" dc-a "$id" 2>&1 | grep -c '^Parked '):$("$REG" escalations --open | jq -r --arg i "$id" '[.[] | select(.id == $i and .parked == true)] | length')" "1:1"
   done
-  for q in "rename the design token" "is the scope guard too strict?" "which key results to show" "use the tokenizer"; do
-    "$REG" escalate dc-a/lead P1 "$q" yes no >/dev/null 2>&1; id="$("$REG" escalations --open | jq -r '[.[] | select(.parked != true)][0].id')"
-    eq "decide: '$q' is not the human's: decided" "$("$SCRIPTS/decide.sh" dc-a "$id" 2>&1 | grep -c '^Decided '):$("$REG" escalations --open | jq -r --arg i "$id" '[.[] | select(.id == $i)] | length')" "1:0"
-  done
-  "$REG" add '{"name":"dc-a/builder","team":"dc-a","tier":"Worker","status":"Working","herdr_ref":"dc-a-builder","pane":"p2","issue":"DEV-1"}' >/dev/null; echo working >"$AS/dc-a-builder"
-  "$REG" escalate dc-a/lead P1 "apply the terraform plan" yes no >/dev/null 2>&1
-  id="$("$REG" escalations --open | jq -r '[.[] | select(.parked != true and (.message | test("terraform")))][0].id')"
-  eq "decide: 'apply the terraform plan' is the human's: parked" "$("$SCRIPTS/decide.sh" dc-a "$id" 2>&1 | grep -c '^Parked ')" 1
-  "$REG" escalate dc-a/lead P1 "pick the cache index" --human yes no >/dev/null 2>&1; "$REG" escalate dc-a/builder P1 "pick the cache index" yes no >/dev/null 2>&1
-  ids="$("$REG" escalations --open | jq -r '[.[] | select(.parked != true and (.message | test("cache index")))] | .[] | "\(.name) \(.id)"')"
-  o1="$("$SCRIPTS/decide.sh" $(printf '%s\n' "$ids" | sed -n 1p) 2>&1)"; o2="$("$SCRIPTS/decide.sh" $(printf '%s\n' "$ids" | sed -n 2p) 2>&1)"
-  eq "decide: a question whose twin is parked is parked too, not decided" "$(printf '%s\n%s\n' "$o1" "$o2" | grep -c '^Parked ')" 2
-  "$REG" escalate dc-a/lead P1 "rename the cache table" yes no >/dev/null 2>&1; "$REG" escalate dc-a/builder P1 "Rename the  cache table" yes no >/dev/null 2>&1
-  ids="$("$REG" escalations --open | jq -r '[.[] | select(.parked != true and (.message | test("cache table"; "i")))] | .[] | "\(.name) \(.id)"')"
-  o1="$("$SCRIPTS/decide.sh" $(printf '%s\n' "$ids" | sed -n 1p) 2>&1)"; o2="$("$SCRIPTS/decide.sh" $(printf '%s\n' "$ids" | sed -n 2p) 2>&1)"
-  eq "decide: the same question from a worker and its lead has one outcome, one line each, one decision noted" \
-    "$(printf '%s' "$o1" | grep -c '^Decided '):$(printf '%s' "$o2" | grep -c 'same question as'):$("$REG" get dc-a/lead | jq '[.notes[] | select(.kind == "decision" and (.message | test("cache table"; "i")))] | length')" "1:1:1"
   "$REG" escalate dc-a/lead P0 "the database is gone" restore wait >/dev/null 2>&1; id="$("$REG" escalations --open | jq -r '[.[] | select(.parked != true)][0].id')"
   eq "decide: a P0 is parked whatever it says" "$("$SCRIPTS/decide.sh" dc-a "$id" 2>&1 | grep -c '^Parked ')" 1
   echo idle >"$AS/dc-a-lead"; : >"$HERDR_LOG"
@@ -299,10 +282,6 @@ teams_decide() {
   eq "decide --answer: the lead is told the owner's answer and the question closes" \
     "$(grep -c "The owner answered your question $id: restore it" "$HERDR_LOG"):$("$REG" escalations --open | jq -r --arg i "$id" '[.[] | select(.id == $i)] | length')" "1:0"
   "$SCRIPTS/fleet" decide dc-a "$id" --answer again >/dev/null 2>&1; eq "decide --answer: a closed question is refused" "$?" 1
-  "$REG" escalate dc-a/lead P1 "retired question?" yes >/dev/null 2>&1; id="$("$REG" escalations --open | jq -r '[.[] | select(.message == "retired question?")][0].id')"
-  "$REG" set dc-a/lead status=Retired >/dev/null; "$REG" set dc-a/builder status=Retired >/dev/null 2>&1; : >"$HERDR_LOG"
-  out="$("$SCRIPTS/fleet" decide dc-a "$id" --answer "yes" 2>&1)"; rc=$?
-  eq "decide --answer: a retired team's question closes, the answer is recorded, nothing is sent" "$rc:$(printf '%s' "$out" | grep -c 'Team retired; not delivered'):$(grep -c '^agent prompt' "$HERDR_LOG" || true):$("$REG" escalations | jq -r --arg i "$id" '[.[] | select(.id == $i)][0].resolution')" "0:1:0:yes"
   FLEET_ROLE=lead "$SCRIPTS/decide.sh" >/dev/null 2>&1; eq "decide: an agent may not decide" "$?" 1
   unset FLEET_NOW; gcfg
 }
