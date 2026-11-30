@@ -50,7 +50,7 @@ A severity is `**P0**` or `**P1**` in bold (they wait on you) and `P2` plain, wh
 Waiting on you: <team/role> **<P0|P1>**: <question>; …
 ```
 
-The summary line counts the teams by State, in words, and names only the states some team is in (`1 team · 1
+The summary line ends with `<live> of <cap> running`, the count boot and the `slot_free` wake use. It counts the teams by State, in words, and names only the states some team is in (`1 team · 1
 working`; blocked is Stalled, Failed and Zombie together). One row per team that has a row not yet Retired, parked
 teams included. State is the worst agent state as one word: `Working`, `Idle`, `Waiting` (an agent that needs input;
 the Needs you cell says why), `Stalled`, `Failed`, `Zombie`, `Parked` or `Done`. Needs you is the team's most severe open escalation (`**P1**:

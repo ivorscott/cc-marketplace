@@ -1030,13 +1030,20 @@ step_pull_requests() {
   # the notice says so. A team whose agents are live is only told. The queue's own rebuild does the rest.
   mlist=""; [ "${#merged_now[@]}" = 0 ] || mlist="$(printf '%s\n' "${merged_now[@]}" | paste -sd, - | sed 's/,/, /g')"
   since="$(jq -r '.last_tick_at // ""' "$STATE_FILE")"
-  behind_seen=""
+  # Of the PRs behind their base, one per repo is told: the first in the merge queue's order (queue.json, as the last tick built it).
+  qorder="$(jq -r '[(.queue.ready // [])[].url, (.queue.not_ready // [])[].url] | .[]' "$(queue_file)" 2>/dev/null || true)"
+  behind_first=""
+  for c in ${conflicting[@]+"${conflicting[@]}"}; do
+    IFS=$'\x1f' read -r curl _ _ _ _ ckind <<<"$c"
+    [ "$ckind" = behind ] || continue
+    crank="$(printf '%s\n' "$qorder" | grep -nxF "$curl" | head -n 1 | cut -d: -f1 || true)"
+    behind_first="$behind_first$(printf '%s' "$curl" | sed -E 's#^https?://[^/]+/([^/]+/[^/]+)/pull/.*#\1#') ${crank:-99999} $curl"$'\n'
+  done
+  behind_first="$(printf '%s' "$behind_first" | sort -k1,1 -k2,2n | awk '!seen[$1]++ {print $3}')"
   for c in ${conflicting[@]+"${conflicting[@]}"}; do
     IFS=$'\x1f' read -r curl chead cteam cparked csigned ckind <<<"$c"
-    if [ "$ckind" = behind ]; then # one behind PR per repo at a time: the first in line; the rest wait until it has caught up
-      crepo_b="$(printf '%s' "$curl" | sed -E 's#^https?://[^/]+/([^/]+/[^/]+)/pull/.*#\1#')"
-      case " $behind_seen " in *" $crepo_b "*) continue ;; esac; behind_seen="$behind_seen $crepo_b"
-    fi
+    # one behind PR per repo at a time: the first in the queue's order; the rest wait until it has caught up
+    [ "$ckind" != behind ] || printf '%s\n' "$behind_first" | grep -qxF "$curl" || continue
     jq -e --arg u "$curl" '(.ready_prev // []) | index($u) != null' "$STATE_FILE" >/dev/null || [ "$csigned" = true ] || continue
     [ "$(jq --arg k "$curl@$chead" '(.conflict_told // []) | index($k) == null' "$STATE_FILE")" = true ] || continue
     # the cause: PRs merged into its base since the last tick that share files with it

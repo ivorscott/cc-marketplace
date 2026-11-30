@@ -1,6 +1,6 @@
 Parked build-gold: slot free, worktrees and claim kept.
 
-4 teams · 1 working · 1 ready · 2 parked
+4 teams · 1 working · 1 ready · 2 parked · 1 of 3 running
 
 | Team | Machine | Issue | PR | State | Needs you |
 |---|---|---|---|---|---|

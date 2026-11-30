@@ -1262,20 +1262,21 @@ cfg_machine_names() {
 # --peers adds the other machines' teams (status.sh builds them from their published summaries: machine, team, issue,
 # pr, state, needs, ready). The rows whose PR the queue lists go first, in the queue's order, then the rest by team.
 render_table() {
-  local rows esc only q='null' peers='[]' me
+  local rows esc only q='null' peers='[]' me room
   while [ "${1:-}" = --queue ] || [ "${1:-}" = --peers ]; do
     if [ "$1" = --queue ]; then q="$2"; printf '%s' "$q" | jq -e 'type == "object"' >/dev/null 2>&1 || q='null'
     else peers="$2"; printf '%s' "$peers" | jq -e 'type == "array"' >/dev/null 2>&1 || peers='[]'; fi
     shift 2
   done
   me="$(machine_key 2>/dev/null || echo local)"
+  room="$(slot_room | awk '{print $1 " of " $2 " running"}')" # the same count boot and the slot_free wake use
   # With no queue given (boot, park and retire replies), the last queue tick or status kept, so a team reads the same here
   # as in fleet status (Ready when its PR is in the queue's ready list).
   if [ "$q" = null ] && [ -s "$(queue_file)" ]; then q="$(jq -c '.queue // null' "$(queue_file)" 2>/dev/null)" || q='null'; [ -n "$q" ] || q='null'; fi
   rows="$("$FLEET_SCRIPTS/registry.sh" list)" || return 1
   esc="$("$FLEET_SCRIPTS/registry.sh" escalations --open --not-retired 2>/dev/null)" || esc='[]'
   only="$(printf '%s\n' "$@" | jq -Rsc 'split("\n") | map(select(. != ""))')"
-  jq -rn --slurpfile rows <(printf '%s' "$rows") --slurpfile esc <(printf '%s' "$esc") --argjson only "$only" --argjson q "$q" --argjson peers "$peers" --arg me "$me" --argjson names "$(machine_names)" "$RENDER_DEFS"'
+  jq -rn --slurpfile rows <(printf '%s' "$rows") --slurpfile esc <(printf '%s' "$esc") --argjson only "$only" --argjson q "$q" --argjson peers "$peers" --arg me "$me" --argjson names "$(machine_names)" --arg room "$room" "$RENDER_DEFS"'
     $rows[0] as $rows | $esc[0] as $esc
     | def qready($u): ([($q.ready // [])[] | select(.url == $u)] | first);
       def shown: ($only | length) == 0 or (. as $t | $only | index($t) != null);
@@ -1303,7 +1304,7 @@ render_table() {
           + ([$t[].state | sub(" \\(stale .*$"; "")] as $s | ["Working", "Idle", "Waiting", "Stalled", "Ready", "Parked", "Done"]
             | map(. as $w | group as $g | ([$s[] | select(group == $g)] | length) as $n | select($n > 0) | "\($n) \($g)"))
           | join(" · ")
-          + ([$rows[] | select(.tier != "Orchestrator" and .status != "Retired" and .fixing == "true" and (.team | shown)) | .team] | unique | length | if . > 0 then " · \(.) fixing" else "" end)),
+          + ([$rows[] | select(.tier != "Orchestrator" and .status != "Retired" and .fixing == "true" and (.team | shown)) | .team] | unique | length | if . > 0 then " · \(.) fixing" else "" end) + " · " + $room),
          (["| Team | Machine | Issue | PR | State | Needs you |", "|---|---|---|---|---|---|",
            ($t[] | "| \(.team | md) | \($names[.machine] // .machine | md) | \(.issue) | \(.pr) | \(.state | md) | \(.needs | md) |")] | join("\n")),
          ($wait // empty)]

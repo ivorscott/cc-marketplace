@@ -330,6 +330,20 @@ tick_status_counts() { # a PR behind its base, a Ready team flipped back to Work
   eq "slots: a Ready team holds no slot" "$(bash -c '. "$1/common.sh"; live_team_count' _ "$SCRIPTS")" 0
   "$REG" set sl/builder status=Working >/dev/null
   eq "slots: the same team with its builder Working again holds one, whatever the cached queue says; room follows" "$(bash -c '. "$1/common.sh"; live_team_count; slot_room' _ "$SCRIPTS" | paste -sd' ' -)" "1 1 3 ok"
+  # cap 2, two live teams (one a Ready team flipped back to Working): no slot_free, and boot and status say the same count
+  tk_fresh counts4; gcfg 'max_teams = 2'; local R="$TKD/repo-cap"; rm -rf "$R"; git init -q -b main "$R"; git -C "$R" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+  tk_team sl 62; tk_row cp/lead Lead Working '{"issue":"DEV-2"}'; tk_pr 62 OPEN MERGEABLE "$TK_GREEN" abc1234def
+  "$REG" signoff sl/tester https://github.com/acme/app/pull/62 abc1234 >/dev/null; jq -s . "$TK_GHD/62.json" >"$TK_GHD/list.json"; tk >/dev/null
+  "$REG" add '{"name":"orchestrator","team":"orchestrator","tier":"Orchestrator","status":"Working","herdr_ref":"orc","pane":"porc","target_teams":"3"}' >/dev/null
+  "$REG" set sl/builder status=Working >/dev/null; echo working >"$AS/sl-builder"; echo working >"$AS/cp-lead"
+  eq "slots: at the cap, no slot_free" "$(tkn "$(tk)" slot_free)" 0
+  eq "slots: boot refuses at the same count status shows" \
+    "$("$SCRIPTS/boot.sh" build zz "$R" task 2>&1 | grep -c 'live team number 3; max_teams=2'):$(FLEET_STATUS_LOCAL=1 "$SCRIPTS/status.sh" 2>/dev/null | grep -c '2 of 2 running')" "1:1"
+  gcfg
+  : >"$FLEET_STATE_DIR/notices.log"
+  jq -cn '{type: "slot_free", team: "", text: "Slot free (1 of 3 teams running). Pick the next issue and boot it."}' >>"$FLEET_STATE_DIR/notices.log"
+  eq "notices: a slot_free notice is dropped once the slot is gone" "$(gcfg 'max_teams = 2'; FLEET_STATUS_LOCAL=1 "$SCRIPTS/status.sh" 2>/dev/null | grep -c 'Slot free')" 0
+  gcfg
   : >"$FLEET_STATE_DIR/notices.log"
   jq -cn '{type: "pr_ready", team: "sl", url: "https://github.com/acme/app/pull/99", text: "Ready to merge: #99."}' >>"$FLEET_STATE_DIR/notices.log"
   eq "notices: a ready notice for a PR the queue no longer lists is not shown" "$(FLEET_STATUS_LOCAL=1 "$SCRIPTS/status.sh" 2>/dev/null | grep -c 'Ready to merge: #99')" 0
