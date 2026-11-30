@@ -14,7 +14,8 @@
 # secrets or branch protection. That part is parked: the lead is told to set it aside and carry on with other work, the
 # escalation stays open and is marked parked (`registry.sh park-esc`; retire and next leave it, only `resolve` closes it), so
 # status, "Waiting on you" and the morning report show it with its full question until the owner answers, tick reminds
-# every parked_remind_hours, and one push goes out. Nothing human-only is ever approved. Prints one line:
+# every parked_remind_hours, and one push goes out. The same question filed twice by one team gets one outcome: parked with its
+# twin, or closed with the twin's answer. An answer for a retired team is recorded and closes the question (nobody to tell). Nothing human-only is ever approved. Prints one line:
 # `Decided <name>: <question> → <option>.` or `Parked <name> <id> <sev>: <full question>. Recommended: <option>. Needs you:
 # fleet decide <name> <id> --answer "<your answer>".` (a second decide: `Already parked ...`). Orchestrator only.
 # Command: Decide a lead's escalation with the recommended option, or park what is the human's · e.g. fleet decide build-api 20261029T100000Z-1
@@ -32,6 +33,11 @@ if [ "${3:-}" = --answer ]; then
   [ -n "$esc" ] || die "no open escalation $id for $who" "Run fleet decide"
   name="$(jq -r .name <<<"$esc")"; team="$(jq -r '.team // (.name | split("/")[0])' <<<"$esc")"
   lead="$team/lead"; [ -n "$("$registry" get "$lead" 2>/dev/null | jq -r '.name // ""')" ] || lead="$name"
+  if [ "$("$registry" list --team "$team" | jq '[.[] | select(.status != "Retired")] | length')" = 0 ]; then # nobody left to tell: record it and close
+    "$registry" resolve "$name" "$id" --note "$ans" >/dev/null
+    printf 'Answered %s %s: %s. Team retired; not delivered.\n' "$name" "$id" "$ans"
+    exit 0
+  fi
   "$FLEET_SCRIPTS/tell.sh" "$lead" "The owner answered your question $id: $ans" >/dev/null || die "the answer did not reach $lead; the question stays open" "Run fleet tell $lead, then fleet decide $who $id --answer again"
   "$registry" resolve "$name" "$id" --note "$ans" >/dev/null
   printf 'Answered %s %s: %s\n' "$name" "$id" "$ans"
@@ -49,8 +55,9 @@ short="${msg:0:120}"
 # What stays the human's (house rules): merging, production, infrastructure applies, secrets, branch protection; and any P0.
 # It fails safe, parking too much rather than deciding a human-only item. The gate is, in order: (1) the filer marked it
 # (`registry.sh escalate ... --human`); (2) it is a P0; (3) a broader backstop over its words, word-bounded, used only because a
-# filer can forget the mark. "production-ready" and "tokenizer" are not hits; "merge", "key", "apply", "kubectl" are. A question
-# that is not clearly something else is parked when the backstop hits, so a hit is never overruled by an option's wording.
+# filer can forget the mark. It matches phrases for the five human-only things ("merge the PR", "rotate the API key", "kubectl"),
+# never a bare word with another common meaning ("design token", "scope guard", "key results", "tokenizer", "production-ready").
+# A hit is never overruled by an option's wording.
 human=false; pushfix=false
 [ "$(jq -r '.human // false' <<<"$esc")" != true ] || human=true
 [ "$sev" != P0 ] || human=true
@@ -62,7 +69,23 @@ if ! $human && printf '%s' "$text" | grep -qiE 'fleet/' && printf '%s' "$text" |
   pushfix=true
   text="$(printf '%s' "$text" | sed -E 's/[Ff]orce[- ][Pp]ush(es|ed)?//g; s/--force(-with-lease)?//g')"
 fi
-printf '%s' "$text" | grep -qiE '\b(merg(e|es|ed|ing)|prod|production|deploy(ing|ment)?s?|release to|infra|infrastructure|terraform|tofu|kubectl|helm|pulumi|ansible|cloudformation|apply|applies|secrets?|credentials?|passwords?|passphrase|tokens?|api[ _-]?keys?|keys?|certs?|certificates?|iam|vault|rotate|rotation|branch[ -]protection|protected branch|force[ -]push|required (checks|reviews)|gh pr ready|close the (pr|issue))\b' && human=true
+# Phrases, not single words: "design token", "scope guard" and "key results" are not hits; "merge the PR", "rotate the API key" are.
+printf '%s' "$text" | grep -qiE '\b(merg(e|es|ed|ing) (the|this|that|a|my|our) (pr|prs|pull request|pull requests)|merge (to|into) (main|master)|merge #?[0-9]+|gh pr (merge|ready)|close the (pr|issue)|production|prod|deploy(ing|ment)? to|release to|infrastructure (apply|applies|change|changes)|terraform|tofu|kubectl|helm|pulumi|ansible|cloudformation|secrets?|credentials?|passwords?|passphrase|(api|ssh|private|signing|access) keys?|(access|auth|api|bearer|oauth) tokens?|certificates?|certs?|iam|vault|rotat(e|es|ing|ion) (the |a |an |our )?(api |ssh |signing |access )?(keys?|secrets?|credentials?|tokens?)|branch[ -]protection|protected branch|force[ -]push|required (checks|reviews)|gh pr ready)\b' && human=true
+# The same question filed twice (a worker and its lead): one outcome. Its twin parked parks this one too; its twin decided closes it
+# with the same answer, and nobody is told twice.
+norm() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -s '[:space:]' ' ' | sed -E 's/^ //; s/ $//' | cut -c1-120; }
+twin="$("$registry" escalations --team "$team" | jq -c --arg i "$id" --arg n "$name" --arg m "$(norm "$msg")" --arg d "${id:0:8}" \
+  '[.[] | select(.id != $i or .name != $n) | select(.id[0:8] == $d) | select((.message | ascii_downcase | gsub("\\s+"; " ") | sub("^ "; "") | sub(" $"; "") | .[0:120]) == $m)
+   | select(.resolved_at == null and .parked == true or .resolved_at != null)] | first // empty')"
+if [ -n "$twin" ] && ! $human; then
+  if [ "$(jq -r '.parked // false' <<<"$twin")" = true ] && [ "$(jq -r '.resolved_at // ""' <<<"$twin")" = "" ]; then human=true
+  else
+    rec="$(jq -r '.resolution // "decided"' <<<"$twin")"
+    "$registry" resolve "$name" "$id" --note "duplicate of $(jq -r .id <<<"$twin"): $rec" >/dev/null
+    printf 'Decided %s: %s → %s (same question as %s).\n' "$name" "$short" "$rec" "$(jq -r .id <<<"$twin")"
+    exit 0
+  fi
+fi
 
 if $human; then
   if [ "$(jq -r '.parked // false' <<<"$esc")" = true ]; then # a second wake never re-parks or re-pushes

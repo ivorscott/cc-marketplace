@@ -747,14 +747,15 @@ summary_for_label() {
     def best: tiers | reduce .[] as $x (null; if . == null or ($x | length) > length then $x else . end);
     .[:12] | best'
 }
-# plan_files <plan file>: the paths of the Files: block of a planner's plan, one per line: a line `Files:` (a heading or
-# bold is fine), then list lines (`- path`, a note after the path is ignored) up to the first line that is not one.
+# plan_files <plan file>: the paths of the Files blocks of a planner's plan, one per line: a line `Files:` or a heading such
+# as `### Files (PR B)` (bold is fine), then list lines (`- path`, a note after the path is ignored) up to the first line
+# that is not one. A plan with one block per PR gives the paths of all of them.
 plan_files() {
   awk '
     on && /^[[:space:]]*[-*][[:space:]]+/ { l = $0; sub(/^[[:space:]]*[-*][[:space:]]+/, "", l); gsub(/`/, "", l); sub(/[[:space:]].*$/, "", l); if (l != "") print l; seen = 1; next }
-    on && /^[[:space:]]*$/ { if (seen) exit; next }
-    on { exit }
-    /^[#*[:space:]]*Files:?[*[:space:]]*:?[*[:space:]]*$/ { on = 1; seen = 0 }' "$1" | awk 'NF && !s[$0]++'
+    on && /^[[:space:]]*$/ { if (seen) on = 0; next }
+    on { on = 0 }
+    /^[#*[:space:]]*Files([[:space:]]*\([^)]*\))?[*[:space:]]*:?[*[:space:]]*$/ { on = 1; seen = 0 }' "$1" | awk 'NF && !s[$0]++'
 }
 # plan_file_map <rows json>: JSON {team: ["owner/name:path", ...]} (6 paths at most) for each team of the rows that has a
 # plan file with a Files: block and no PR yet: what fleet_summary publishes so another machine's overlap check sees it.
