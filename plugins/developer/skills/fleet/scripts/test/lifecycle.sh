@@ -61,7 +61,7 @@ lifecycle_waiting() { # a lead names its wait: the team reads Waiting with it, n
   FLEET_ROLE=lead FLEET_NAME=lw-a/lead "$REG" set lw-a/lead waiting="CI on a1b2c3d" >/dev/null
   echo idle >"$AS/lw-a-lead"; "$SCRIPTS/status.sh" >/dev/null 2>&1
   eq "lifecycle: a lead at rest with a named wait is not Stalled" "$("$REG" get lw-a/lead | jq -r .status)" Idle
-  eq "lifecycle: and its team reads Waiting in the table" "$(bash -c '. "$1/common.sh"; render_table' _ "$SCRIPTS" | awk -F' *\\| *' '$2 == "lw-a" {print $6}')" Waiting
+  eq "lifecycle: and its team reads Waiting in the table" "$(bash -c '. "$1/common.sh"; render_table' _ "$SCRIPTS" | awk -F' *\\| *' '$2 == "lw-a" {print $5}')" Waiting
   echo working >"$AS/lw-a-lead"; "$SCRIPTS/status.sh" >/dev/null 2>&1
   eq "lifecycle: working again clears the wait" "$("$REG" get lw-a/lead | jq -r '.waiting // ""')" ""
   eq "lifecycle: an agent may name only its own wait" "$(FLEET_ROLE=worker FLEET_NAME=lw-a/builder "$REG" set lw-a/lead waiting=x >/dev/null 2>&1; echo $?)" 1

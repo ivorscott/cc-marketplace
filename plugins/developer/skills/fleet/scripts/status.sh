@@ -2,7 +2,7 @@
 # Compute fleet health from herdr state + the done contract, write it back to the
 # registry, and print it.
 #
-#   status.sh [<team>] [--problems] [--json]
+#   status.sh [<team>] [--problems] [--terse] [--all] [--json]
 #
 # The output is the status entry of references/output.md: the wake notices not shown yet (once, above the
 # rest), the team table (| Team | Machine | Issue | PR | State | Needs you |, one row per team with a row not yet
@@ -13,15 +13,17 @@
 # that team instead: | Agent | Role | State | Model | Last action |. --json is the bare array of this machine's agents
 # (of the <team> when one is given), for tick and the tests; it shows no notice.
 #
-# Every machine in one table. Status reads the other machines' published summaries from Linear (linear.sh peers: one read
+# This machine's teams and the merge queue of its PRs; with --all, every machine in one table. With --all status reads the other machines' published summaries from Linear (linear.sh peers: one read
 # for the labels and one for the summary documents; a machine with no document falls back to the `summary=` label line) and shows their teams in the same table and the same merge queue, each row with its Machine; the rows are never
 # probed and nothing is written for them. A machine on an older plugin, or one that has published no summary, shows as
 # one line, "Other machines: DEV-1 on <key> (claim only: no summary)"; with no Linear key the table
 # is this machine's alone and a line says "Other machines: unknown (no Linear key)". A summary older than lease_hours
 # stays in the table and is never counted as ready. No heartbeat age is printed: a machine whose heartbeat is lapsed or
 # missing gets one plain line ("<machine>: heartbeat lapsed." or "<machine>: no heartbeat."), a live one gets none. To show less, the Orchestrator picks
-# rows out of the table; there is no switch. --all is accepted and does nothing for the table; with --json it adds the
-# other machines' rows to the array (machine and source: registry | tracker on every row).
+# rows out of the table. --all adds the Machine column, the other machines' teams and the whole merge queue; with --json it
+# adds the other machines' rows to the array (machine and source: registry | tracker on every row). --terse is for a wake:
+# the notices not shown yet and what is for the owner (a line per team that needs them, `Merge: #12 (repo), then #14
+# (repo).`), then one count line; nothing is printed when nothing is for the owner.
 # Internal: FLEET_STATUS_LOCAL=1 keeps status to this machine and skips the Linear read (tick and the done contract
 # set it, where nothing needs the others).
 #
@@ -39,29 +41,30 @@
 #                `status_detail` on the row says "login expired" or "API error" (and the status shows it)
 #   Zombie       the agent is gone: herdr can't find it, or its pane is back at the shell
 #                (herdr can still report a dead pane as idle, so the process is checked)
-# Command: Show every machine's teams and what needs you · e.g. fleet status
+# Command: Show this machine's teams and what needs you (--all: every machine; --terse: only what is for you) · e.g. fleet status
 set -euo pipefail
 . "$(dirname "$0")/common.sh"
 require_herdr
 registry="$FLEET_SCRIPTS/registry.sh"
 
-team=""; problems=false; json=false; all=false
+team=""; problems=false; json=false; all=false; terse=false
 while [ $# -gt 0 ]; do
   case "$1" in
     --problems) problems=true; shift ;;
     --json) json=true; shift ;;
     --all) all=true; shift ;;
+    --terse) terse=true; shift ;;
     -*) die "unknown option: $1" "Run fleet help status" ;;
     *) [ -z "$team" ] || die "one team at a time: $team and $1"; team="$1"; shift ;;
   esac
 done
 
 # The other machines: their claims and summaries, from Linear (linear.sh peers, one read); claims_why says why they are
-# unknown. Not read for one team's agent table, --problems, --json without --all, or FLEET_STATUS_LOCAL=1.
-claims="[]"; claims_why=""; want_peers=true
-if [ "${FLEET_STATUS_LOCAL:-}" = 1 ]; then want_peers=false
-elif $json; then $all || want_peers=false
-elif [ -n "$team" ] || $problems; then want_peers=false; fi
+# unknown. Read only with --all (not for one team's agent table, --problems, --terse or FLEET_STATUS_LOCAL=1).
+claims="[]"; claims_why=""; want_peers=false
+if $all && [ "${FLEET_STATUS_LOCAL:-}" != 1 ] && [ -z "$team" ] && ! $problems && ! $terse; then want_peers=true; fi
+# Without --all queue.sh does not read the other machines either.
+$want_peers || [ -n "${FLEET_PEERS_JSON:-}" ] || export FLEET_PEERS_JSON='[]'
 if $want_peers; then
   prc=0; claims="$("$FLEET_SCRIPTS/linear.sh" peers 2>/dev/null)" || prc=$?
   if [ "$prc" = 3 ]; then claims="[]"; claims_why="no Linear key"
@@ -201,10 +204,19 @@ if [ -n "$team" ]; then render_agent_table "$team" || die "no team $team" "Run f
 # The fleet: the notices not shown yet, the team table (with --problems, only the teams that need someone),
 # then the footer lines that apply, each a block of the reply.
 # The merge queue (queue.sh) when any PR is open: the one tick built, while it is fresh (common.sh fleet_queue). Built
-# before the notices (a ready notice is dropped when its PR is no longer ready in it) and before the table, which says
+# before the notices (a ready notice is dropped when its PR is no longer ready in it) and the table, which says
 # "catch up after #N" in the Needs you cell of a team whose PR waits behind another.
 q=""; $problems || q="$(fleet_queue 2>/dev/null)" || { q=""; warn "the merge queue could not be built"; }
+# This machine's PRs only, unless --all: the other machines' own sessions report theirs.
+if ! $all && [ -n "$q" ]; then
+  q="$(jq -c --arg me "$(machine_key 2>/dev/null || echo local)" '.ready |= map(select((.machine // $me) == $me)) | .not_ready |= map(select((.machine // $me) == $me)) | .on_hold |= map(select((.machine // $me) == $me))' <<<"$q" 2>/dev/null)" || q=""
+fi
 blocks=("$(notices_show)")
+if $terse; then # a wake: only what is for the owner
+  targs=(--terse); [ -z "$q" ] || targs+=(--queue "$q")
+  blocks+=("$(render_table "${targs[@]}")")
+  reply "${blocks[@]}"; exit 0
+fi
 if $problems; then
   pteams="$(printf '%s' "$out" | jq -r '[.[] | select(.tier != "Orchestrator") | .team] | unique[]')"
   if [ -n "$pteams" ]; then
@@ -214,8 +226,9 @@ if $problems; then
 else
   targs=(); [ -z "$q" ] || targs+=(--queue "$q")
   [ "$peer_teams" = "[]" ] || targs+=(--peers "$peer_teams")
+  ! $all || targs+=(--machines)
   blocks+=("$(render_table ${targs[@]+"${targs[@]}"})")
-  [ -z "$q" ] || blocks+=("$(render_queue "$q")")
+  [ -z "$q" ] || blocks+=("$(render_queue "$q" "$($all && echo --all)")")
 fi
 [ ! -f "$FLEET_STATE_DIR/focus" ] || blocks+=("$(render_line focus team="$(cat "$FLEET_STATE_DIR/focus")")")
 free="$(free_gb 2>/dev/null || true)"

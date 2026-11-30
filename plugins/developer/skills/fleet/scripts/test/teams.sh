@@ -105,6 +105,11 @@ teams_tell() {
   out="$(PROMPT_NOSTATE=1 "$SCRIPTS/tell.sh" tl/builder "never arrives" 2>/dev/null)"; rc=$?
   eq "tell: no sign of arrival is not delivered (exit 1)" "$rc:$(told "$out")" "1:false"
   out="$(PROMPT_FAIL=1 "$SCRIPTS/tell.sh" tl/builder "x" 2>/dev/null)"; eq "tell: a send herdr rejects is exit 1" "$?" 1
+  rm -f "$AS"/*; out="$("$SCRIPTS/tell.sh" tl/builder --fix "flag first" 2>/dev/null)"; rc=$?
+  eq "tell: a flag before the text works" "$rc:$(told "$out")" "0:true"
+  rm -f "$AS"/*; out="$("$SCRIPTS/tell.sh" tl/builder "flag last" --fix 2>/dev/null)"; rc=$?
+  eq "tell: a flag after the text works" "$rc:$(told "$out")" "0:true"
+  eq "tell: an unknown flag says where the flags go" "$("$SCRIPTS/tell.sh" tl/builder "x" --bogus 2>&1 | grep -c 'before or after the text')" 1
   echo gone >"$AS/tl-builder"; "$SCRIPTS/tell.sh" tl/builder "x" >/dev/null 2>&1; eq "tell: an agent herdr cannot find exits 2" "$?" 2
   rm -f "$AS"/*
   # a Done or Parked team whose PR is open comes back through its lead

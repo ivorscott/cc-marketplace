@@ -141,7 +141,7 @@ while IFS= read -r n; do [ -z "$n" ] || failed+=("$n"); done <"$wfail"
 rm -f "$wfail"
 
 IFS=$'\x1f' read -r fk fu ft <<<"$from"
-reply "$(render_line moved team="$team" from="$(issue_link "$fk" "$fu" "$ft")" to="$(issue_link "$issue" "$issue_url" "$issue_title")")" "$(render_table)"
+reply "$(render_line moved team="$team" from="$(issue_link "$fk" "$fu" "$ft")" to="$(issue_link "$issue" "$issue_url" "$issue_title")")"
 if [ "${#failed[@]}" -gt 0 ]; then
   warn "not restarted: ${failed[*]} (rows set to Failed)"
   exit 1

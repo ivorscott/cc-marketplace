@@ -25,16 +25,16 @@ Or give it one task by hand:
 /fleet boot build app-studio ~/code/app-studio "add CSV invoice export"
 ```
 
-Then `/fleet status` shows every team and what needs you:
+Then `/fleet status` shows this machine's teams and what needs you (`--all` adds the other machines, `--terse` prints only what is for you):
 
 ```
 3 teams · 1 working · 1 ready · 1 parked
 
-| Team | Machine | Issue | PR | State | Needs you |
-|---|---|---|---|---|---|
-| build-web | test | DEV-13 | https://github.com/acme/app-web/pull/121 | Ready | merge the PR |
-| build-api | test | [DEV-12](https://linear.app/acme/issue/DEV-12) export | https://github.com/acme/app-api/pull/214 | Working | **P1**: which database? |
-| build-old | test | DEV-9 | - | Parked | - |
+| Team | Issue | PR | State | Needs you |
+|---|---|---|---|---|
+| build-web | DEV-13 | https://github.com/acme/app-web/pull/121 | Ready | merge the PR |
+| build-api | [DEV-12](https://linear.app/acme/issue/DEV-12) export | https://github.com/acme/app-api/pull/214 | Working | **P1**: which database? |
+| build-old | DEV-9 | - | Parked | - |
 
 Waiting on you: build-api/lead **P1**: which database?
 ```
@@ -70,10 +70,10 @@ something changed for you.
 ```
 Merge in this order:
 
-| # | PR | Issue | Machine | Why this order | After merge |
-|---|---|---|---|---|---|
-| 1 | https://github.com/acme/app-api/pull/12 | DEV-12 | test | app-web #5 uses its contract | — |
-| 2 | https://github.com/acme/app-web/pull/5 | DEV-5 | test | needs app-api #12 | — |
+| # | PR | Issue | Why this order | After merge |
+|---|---|---|---|---|
+| 1 | https://github.com/acme/app-api/pull/12 | DEV-12 | app-web #5 uses its contract | — |
+| 2 | https://github.com/acme/app-web/pull/5 | DEV-5 | needs app-api #12 | — |
 
 Not ready: https://github.com/acme/app-api/pull/13 ✗ no sign-off
 ```
@@ -110,13 +110,13 @@ started, and the Orchestrator shows it to you.
 | `park` | Free a team's slot and keep its work | `fleet park build-api` |
 | `retire` | Shut a team (or one agent) down safely | `fleet retire build-api --outcome Shipped` |
 | `run` | Set up the self-driving loop once, then run it with no questions | `fleet run init` |
-| `status` | Show every machine's teams and what needs you | `fleet status` |
+| `status` | Show this machine's teams and what needs you (--all: every machine; --terse: only what is for you) | `fleet status` |
 | `tell` | Send a team's lead (or one agent) a message and check it arrived | `fleet tell build-api/lead "focus on token expiry"` |
 
 Each works from Claude Code (`/fleet <command>`) and a shell (`scripts/fleet <command>`). `fleet help <command>` prints
 one command's full usage. What each prints:
 
-- **boot:** `Booted build-gold on DEV-50 … lead ✓ planner ✓ builder ✓ tester ✓`, the branch point, then the table.
+- **boot:** `Booted build-gold on DEV-50 … lead ✓ planner ✓ builder ✓ tester ✓`, one line, no table.
   Templates: `build` (plan, build, test), `review` (read-only reviewers), `research` (a study guide).
 - **candidates:** one line per bootable issue (`DEV-10 · P2 · title · ready`), then `skipped:` with each reason.
 - **claim:** `Claimed DEV-1 for fleet:test.` · `--who`: `DEV-2: held by fleet:other, heartbeat lapsed.` ·
