@@ -50,6 +50,7 @@ done contract, escalation, caps, guards and debrief; mechanics that are not rout
 | `/fleet tell …`, "ask the build team to …", "add a worker" | **C. Steer** |
 | a loop wake (`fleet tick: …`), "run the fleet", `watch` | **Tick** |
 | `/fleet decide …`, "any questions for me", an agent's escalation | **E. Escalate** |
+| "what was decided", "why did you decide that", "what was the question" | run `$F/fleet decide <team> <id> --show` and relay it (the id is on the `Decided` line; without it, `$F/registry.sh escalations --team <team>`) |
 | `/fleet retire …`, "shut the team down" | **F. Retire** |
 | `/fleet park …`, `/fleet hold …`, "pause the team", "keep this PR back" | **F2. Park** |
 | you lost track after a compaction | **G. Prime** |
