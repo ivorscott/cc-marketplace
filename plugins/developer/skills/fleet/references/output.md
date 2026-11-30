@@ -156,7 +156,7 @@ Merge: #12 (repo), then #14 (repo).
 <n> running · <n> ready · <n> need you
 ```
 
-The queue under `--all` lists every `Not ready` PR on its own line; by default it is one line, `Not ready: <PR> ✗ <missing>; <PR> ✗ <missing>; <PR> ✗ <missing>; +<n> more (fleet status --all)`, with reasons for the first three.
+At most five teams are listed; more is one line, `+<n> more need you`. The queue under `--all` lists every `Not ready` PR on its own line; by default it is one line, `Not ready: <PR> ✗ <missing>; <PR> ✗ <missing>; <PR> ✗ <missing>; +<n> more (fleet status --all)`, with reasons for the first three.
 
 `--problems` keeps only the teams that need someone (`No problems.` when none does). `status <team>`:
 
@@ -565,8 +565,8 @@ Sandbox at <dir>: <command> exited <code>.
 ## Wakes
 
 Tick renders each wake's reply into `notices.log` in the state dir; `fleet status` prints the ones not shown yet,
-once, above the table and the merge queue, so the answer to any wake is one `fleet status`, relayed as it is: after a
-`pr_ready` or a `pr_merged` that shows every ready PR in order, not only the new one.
+once, above the table and the merge queue, so the answer to any wake is one `fleet status --terse`: only what is for the owner, outcome first, never the table. After a
+`pr_ready` or a `pr_merged` its `Merge:` line shows every ready PR in order, not only the new one.
 
 ### wake pr_ready
 
@@ -776,7 +776,7 @@ opens or closes, an agent fails or dies, or the usage backoff starts. A team sta
 Stalled, or another machine's claim line, is not the owner's: it goes to the event log only. At most once every `status_mins` (the `[run]` profile, 10); changes
 in between wait for the next window; nothing changed, nothing sent. The notice is there only when the ready set changed to a
 non-empty one, at most once every `merge_push_mins` (15): it is the text of the one batched push, in merge order. Answer the wake
-with `fleet status`, relayed as it is; with a ready notice, push it as well.
+with `fleet status --terse` and relay only what is for the owner, outcome first, never a full table; with a ready notice, push it as well.
 
 ### wake main_red
 

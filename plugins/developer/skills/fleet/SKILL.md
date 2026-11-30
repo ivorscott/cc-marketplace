@@ -279,6 +279,6 @@ user. With `~/.config/fleet/sink.md`, push `registry.sh unsynced` after each reg
 
 - `references/operations.md`: claims on Linear, tick details, sandbox, retire summary, team environments,
   the blocked-prompt policy and the sink
-- `references/output.md`: the one output shape of every command and wake, which you relay as it is
+- `references/output.md`: the one output shape of every command and wake; on a wake run `fleet status --terse` and say only what is for the owner
 - `references/registry.md`: row fields, the done contract, events · `references/experts.md`: expertise files
 - `references/herdr-patterns.md`: the four herdr pitfalls and the safe call pattern for each

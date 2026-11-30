@@ -1277,7 +1277,7 @@ render_table() {
           | if ($m | length) == 0 then null else "Merge: " + ($m | join(", then ")) + "." end) as $merge
         | ([$t[].state | sub(" \\(stale .*$"; "")]) as $s
         | if ($need | length) == 0 and $merge == null then empty
-          else [$need[], ($merge // empty), "\([$s[] | select(. == "Working" or . == "Idle" or . == "Waiting" or . == "Stalled")] | length) running · \([$s[] | select(. == "Ready")] | length) ready · \($need | length) need you"] | join("\n") end
+          else [$need[0:5][], (if ($need | length) > 5 then "+\($need | length - 5) more need you" else empty end), ($merge // empty), "\([$s[] | select(. == "Working" or . == "Idle" or . == "Waiting" or . == "Stalled")] | length) running · \([$s[] | select(. == "Ready")] | length) ready · \($need | length) need you"] | join("\n") end
       elif ($t | length) == 0 then ["No teams.", ($esc | map(select(.parked // false)) | if length > 0 then ($wait // empty) else empty end)] | join("\n\n") else
         [([$t | length | "\(.) team\(if . == 1 then "" else "s" end)"]
           + ([$t[].state | sub(" \\(stale .*$"; "")] as $s | ["Working", "Idle", "Waiting", "Stalled", "Ready", "Parked", "Done"]

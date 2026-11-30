@@ -116,7 +116,7 @@ started, and the Orchestrator shows it to you.
 Each works from Claude Code (`/fleet <command>`) and a shell (`scripts/fleet <command>`). `fleet help <command>` prints
 one command's full usage. What each prints:
 
-- **boot:** `Booted build-gold on DEV-50 … lead ✓ planner ✓ builder ✓ tester ✓`, the branch point, then the table.
+- **boot:** `Booted build-gold on DEV-50 … lead ✓ planner ✓ builder ✓ tester ✓`, one line, no table.
   Templates: `build` (plan, build, test), `review` (read-only reviewers), `research` (a study guide).
 - **candidates:** one line per bootable issue (`DEV-10 · P2 · title · ready`), then `skipped:` with each reason.
 - **claim:** `Claimed DEV-1 for fleet:test.` · `--who`: `DEV-2: held by fleet:other, heartbeat lapsed.` ·

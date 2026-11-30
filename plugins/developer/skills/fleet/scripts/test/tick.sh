@@ -312,11 +312,22 @@ tick_lead_events() { # 5.0: what happened goes to the lead on the tick it happen
   eq "lead events: nothing is sent twice" "$(le_told 'builder reported done'):$(le_told 'signed .* off at'):$(le_told 'is green'):$(le_told 'is ready')" "1:1:1:1"
 }
 
-tick_comment_prefix() { # the lead's PR-opened comment starts with the prefix tick's comment filter skips
+tick_comment_prefix() { # tick's comment filter: the lead's [fleet] PR opened: comment is not forwarded, an owner comment is
+  tk_fresh cmtpfx; tk_row cm/lead Lead Idle '{"issue":"DEV-1"}'; echo idle >"$AS/cm-lead"
+  export LINEAR_STUB_KEY=KEYFIXTURE-tick LINEAR_DB="$FLEET_STATE_DIR/linear.json" LINEAR_LOG="$FLEET_STATE_DIR/linear.log" LINEAR_ARGV_LOG="$FLEET_STATE_DIR/linear.argv" FLEET_CURL="$HERE/linear-stub.sh"
+  : >"$LINEAR_LOG"
+  jq -n '{team: "T1", states: {Done: "S3", Todo: "S2"}, next: 100, labels: [], issues: [{id: "I1", identifier: "DEV-1", team: {id: "T1"}, state: {id: "S1", name: "In Progress"}, labelIds: [], comments: []}]}' >"$LINEAR_DB"
+  printf 'KEYFIXTURE-tick\n' >"$FLEET_CONFIG_DIR/linear_api""_key"; chmod 600 "$FLEET_CONFIG_DIR/linear_api""_key"; gcfg 'linear_writes = "on"'
+  tk >/dev/null # the first look only sets the cursor
+  jq '.issues[0].comments += [{id: "C1", body: "[fleet] PR opened: https://github.com/acme/app/pull/1 It adds a flag."}]' "$LINEAR_DB" >"$LINEAR_DB.n" && mv "$LINEAR_DB.n" "$LINEAR_DB"
+  tk >/dev/null
+  eq "comments: the lead's [fleet] PR opened: comment is not forwarded to the lead" "$(grep -c '^agent prompt cm-lead .*New comment' "$HERDR_LOG" || true)" 0
+  jq '.issues[0].comments += [{id: "C2", body: "please also handle the empty case"}]' "$LINEAR_DB" >"$LINEAR_DB.n" && mv "$LINEAR_DB.n" "$LINEAR_DB"
+  tk >/dev/null
+  eq "comments: an owner comment is forwarded once" "$(grep -c '^agent prompt cm-lead .*New comment.*empty case' "$HERDR_LOG" || true)" 1
+  rm -f "$FLEET_CONFIG_DIR/linear_api""_key"; unset LINEAR_STUB_KEY LINEAR_DB LINEAR_LOG LINEAR_ARGV_LOG FLEET_CURL; gcfg
   eq "comments: the lead brief and the house rule name the [fleet] PR opened: prefix" \
     "$(grep -c '\[fleet\] PR opened:' "$SCRIPTS/../templates/build.json" "$SCRIPTS/../rules/house.md" | cut -d: -f2 | paste -sd, -)" "1,1"
-  eq "comments: a line that starts with [fleet] is not forwarded" \
-    "$(jq -nr '"[fleet] PR opened: https://x/pull/1 It adds a flag." | test("^\\s*\\[fleet\\]|(^|\n)\\s*## In plain English")')" true
 }
 
 tick_suite() {
