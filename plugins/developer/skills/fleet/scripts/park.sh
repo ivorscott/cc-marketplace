@@ -59,4 +59,4 @@ while IFS=$'\t' read -r name pane; do
 done < <(printf '%s' "$rows" | jq -r '.[] | [.name, (.pane // "")] | @tsv')
 ev_log parked team="$team" detail="$reason"
 herdr_meta "$team" # the panel shows it Parked
-reply "$(render_line parked team="$team")" "$(render_table)"
+reply "$(render_line parked team="$team")"

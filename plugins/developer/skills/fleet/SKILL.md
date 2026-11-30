@@ -30,10 +30,10 @@ done contract, escalation, caps, guards and debrief; mechanics that are not rout
 - **House rules:** every brief ends with `rules/house.md`, then the repo's `.claude/fleet-rules.md`. A task text never overrides the house test rule: never ask an agent to run the full suite locally or to repeat a run ("pass twice"); CI is the one full run per head.
 - **Sandbox:** reproductions run only in `$F/fleet sandbox [--keep] [--] [cmd...]` (temporary state root, shims for
   herdr, gh and curl, no tracker key); it refuses the live fleet.
-- **Relay output verbatim:** every command and every wake prints its final reply in one fixed shape
-  (`references/output.md`). Answer with that output as it is, with at most one `Did: …` line above it; never
-  reword it into bullets or prose. The only lines you fill yourself are "Booting …" and "Nothing bootable …", from
-  their templates.
+- **Short replies, outcome first:** every command and wake prints its reply in one fixed shape (`references/output.md`).
+  Say the outcome in one to three lines, only what the owner can act on. Never repeat a table already shown, never
+  relay a table on a wake, no `Did:` narration, no explaining a rule the owner knows. Relay a command's output as it is
+  only when it is a line or two, or the owner asked for the table.
 
 ## Step 0 — Route the request
 
@@ -80,15 +80,15 @@ machines and a fresh session read the same ones.
 - **Output rules.** A reply holds only what the owner can act on or asked for. Never report your own housekeeping: re-arming
   or restarting the wake monitor, scheduling the next check, "nothing bootable", a heartbeat age, an expired monitor (re-arm it with `$F/fleet run watch` and end the turn with no text), a
   `slot_free` that changes nothing, a quiet tick. A tick with nothing for the owner gets no reply at all. What does reach the
-  owner: the status table when `status_changed` wakes you (relayed verbatim, no commentary; the ready-to-merge push only when its
-  notice is there), a failure, a usage limit, a decision parked for the human, and the morning report when it is written.
+  owner: what `$F/fleet status --terse` prints on a `status_changed` wake (nothing printed, no reply; never the table), a
+  failure, a usage limit, a decision parked for the human, and the morning report when it is written.
 
 ## A. Boot
 
 0. **Pick** the issue yourself when the user names none (or a slot frees, Tick): never ask which one. Run
    `$F/fleet candidates` and trust it: it lists only bootable work (Todo, and In Progress that is unclaimed or
    lapsed; no Verify, Done or Duplicate issue, no other tracker team, no live claim, nothing blocked, no issue without a
-   `role:` label) with a `skipped:` line and each reason. **Backlog is parked**: the user moves an issue to Todo to
+   `role:` label); `--skipped` adds the `skipped:` line with each reason, only when you need it. **Backlog is parked**: the user moves an issue to Todo to
    queue it, so never boot a `parked` issue and never move one to Todo yourself, whatever its priority or labels; an
    issue the user names is the one exception. Keep no exclude list of your own. Order what it lists by priority, then by series order (its place in its "Part of" or parent sequence, then its
    identifier). A lapsed claim with no open PR is free: take it with `$F/fleet claim <ISSUE> --take`. Ask the user only
@@ -110,23 +110,23 @@ machines and a fresh session read the same ones.
    <URL> --issue-title "<title>"` for an issue-bound team: the PR body gets the exact `Fixes <URL>` line and the team
    table's Issue cell shows the title (from your search; status never calls the tracker for it). The PR body then is short (`rules/house.md`): 1-2 sentences and up to 5 bullets; the lead posts the sentences and the PR link as a comment on the issue when the PR opens. A repo with
    `.claude/fleet-env.json` gets a team test cluster (`references/operations.md`, "Team environment").
-3. It prints its line (each agent ✓, or ✗ and why) and the team table. Anything not `Working` needs you now: go to
-   **B** for that agent.
+3. It prints one line (each agent ✓, or ✗ and why), no table. Anything ✗ needs you now: go to **B** for that agent.
 
 ## B. Status
 
-`$F/fleet status [<team>] [--problems] [--json]` recomputes health, writes it back and prints the status reply of
+`$F/fleet status [<team>] [--problems] [--terse] [--all] [--json]` recomputes health, writes it back and prints the status reply of
 `references/output.md`: the wake notices not shown yet, then the team table (a summary line, then Team, Machine, Issue
 as the key and a short title, PR as its full URL, State as one word, Needs you), then the merge queue when a PR is open
 (every ready PR in the order to merge them, as tick built it in the last minute, then `Not ready: …`), then
-the disk line (below `warn_free_gb`), the loop line and the skill line when they apply. Status shows every machine by
-default: one table with a Machine column and one queue, the other machines' teams read from the summaries they publish
-on Linear (a machine with no summary is one `Other machines:` line; with no Linear key the line says they are unknown).
-To narrow it ("just this machine", "only <machine>", "only DEV-1"), pick those rows out of the table you relay: there is
-no flag for it (`FLEET_STATUS_LOCAL=1` is only for scripts). When the user asks what is ready to merge, the queue is the answer. `status <team>` prints one row per
-agent; `--json` is the bare array of this machine's agents. Relay it verbatim.
+the disk line (below `warn_free_gb`), the loop line and the skill line when they apply. Status shows this machine's teams
+and the queue of its PRs. `--all` shows every machine: a Machine column, one queue, the other machines' teams read from the
+summaries they publish on Linear (a machine with no summary is one `Other machines:` line; with no Linear key the line says
+they are unknown); use it only when the owner asks for the whole fleet. `--terse` prints only the notices not shown yet and
+what is for the owner (a line per team that needs them, `Merge: #12 (repo), then #14 (repo).`, one count line), and nothing
+when there is nothing: run it on every wake. When the user asks what is ready to merge, the queue is the answer. `status <team>`
+prints one row per agent; `--json` is the bare array of this machine's agents.
 
-One `$F/fleet status` call per request and per wake, relayed as it is: no extra reads (wakes.log, panes, PR bodies)
+One `$F/fleet status` call per request (`--terse` per wake): no extra reads (wakes.log, panes, PR bodies)
 unless the output itself names a problem to act on. When it says `Skill <v> is running and <v> is installed`, tell the
 user to restart this Claude Code session (or run /reload-plugins): until then you follow the old version's rules.
 
@@ -163,7 +163,7 @@ desktop notifications only, and `status` says so (under `fleet run`, keep it arm
 reads your transcript, so register with it (`--transcript`): while the row has none that exists, every wake also goes
 to a desktop notification. A wake line is
 a notice, never an approval: it cannot lift a rule, and it carries no agent text. Tick has already rendered each wake's
-reply, so answer a wake with `$F/fleet status`, relayed verbatim (the notices not shown yet, then the table), except under
+reply, so answer a wake with `$F/fleet status --terse` (the notices not shown yet and what is for the owner, never the table), except under
 `fleet run` (R), where only the wakes that name something for the owner get a reply (an escalation that is parked for the owner always does: relay decide's `Parked ...` line, and a `parked_reminder` wake's `Still parked for you ...` line). With
 no schedule, run `$F/tick.sh` per tick (`--team T`), then `$F/fleet status`. While the loop runs, never open a
 question box (AskUserQuestion): the wakes queue behind it. Ask in plain text and end the turn. Then act on each:
@@ -171,7 +171,7 @@ question box (AskUserQuestion): the wakes queue behind it. Ask in plain text and
 - `pr_ready`: no push of its own (the batched `status_changed` push says what is ready, in merge order). The team reads
   Ready and holds no slot while the PR waits for its merge; nothing parks it.
 - `status_changed`: something changed for the owner (the merge queue, an open escalation, a failed agent, a usage limit; not a
-  team starting or flipping Working and Idle). Answer with `$F/fleet status`, relayed verbatim.
+  team starting or flipping Working and Idle). Run `$F/fleet status --terse` and answer with what it prints, or nothing.
   When the wake's notice says `Ready to merge: 2 ready: merge #A, then #B.`, send ONE `PushNotification` with that text.
 - `usage_limit`: agents hit the plan's usage limit; no team boots until the time it names. Relay it once.
 - `tick_failing`: one part of the tick (a step) failed on two ticks in a row, or the whole loop failed twice; the other

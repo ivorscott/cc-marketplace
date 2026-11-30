@@ -103,6 +103,8 @@ commands_candidates() { # candidates: only bootable work, the rest with a reason
     $(cmd_issue ACME-5 Todo '["R1"]'),$(cmd_issue DEV-14 'In Progress' '["R1","L2"]'),$(cmd_issue DEV-15 Todo '["R1"]' '{"blocked_by":["DEV-16"]}'),
     $(cmd_issue DEV-16 Backlog '["R1"]'),$(cmd_issue DEV-17 'In Progress' '["R1"]'),$(cmd_issue DEV-18 Todo '["R1"]' '{"duplicate_of":["DEV-10"]}')]"
   gold candidates "$("$FL" candidates 2>&1)"
+  gold candidates-skipped "$("$FL" candidates --skipped 2>&1)"
+  eq "commands: candidates prints no skipped line unless asked" "$("$FL" candidates 2>&1 | grep -c '^skipped:'):$("$FL" candidates --skipped 2>&1 | grep -c '^skipped:')" "0:1"
   cmd_nolinear; unset FLEET_NOW
 }
 
@@ -171,6 +173,10 @@ J
 commands_golden() { # every reply of the golden fixture: status, the team agents, disk, decide's list, the wakes and the team commands
   gfix; gcfg; export FLEET_NOW=2026-10-24T09:00:00Z DF_GB=500
   gold status "$("$FL" status 2>&1)"
+  gold status-all "$("$FL" status --all 2>&1)"
+  gold status-terse "$("$FL" status --terse 2>&1)"
+  eq "commands: status --terse stays short" "$([ "$("$FL" status --terse 2>&1 | wc -c)" -lt 600 ] && echo short)" short
+  eq "commands: boot ends with exactly one line" "$(grep -c . "$GD/boot.md")" 1
   gold status-team "$("$FL" status build-api 2>&1)"
   gold disk "$(DF_GB=40 "$FL" status 2>&1 | grep '^Disk:')"
   gold escalations "$("$FL" decide 2>&1)"

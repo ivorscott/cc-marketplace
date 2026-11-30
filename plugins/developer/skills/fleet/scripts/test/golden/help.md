@@ -9,5 +9,5 @@
 | `park` | Free a team's slot and keep its work | `fleet park build-api` |
 | `retire` | Shut a team (or one agent) down safely | `fleet retire build-api --outcome Shipped` |
 | `run` | Set up the self-driving loop once, then run it with no questions | `fleet run init` |
-| `status` | Show every machine's teams and what needs you | `fleet status` |
+| `status` | Show this machine's teams and what needs you (--all: every machine; --terse: only what is for you) | `fleet status` |
 | `tell` | Send a team's lead (or one agent) a message and check it arrived | `fleet tell build-api/lead "focus on token expiry"` |

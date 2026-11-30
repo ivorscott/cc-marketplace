@@ -312,6 +312,13 @@ tick_lead_events() { # 5.0: what happened goes to the lead on the tick it happen
   eq "lead events: nothing is sent twice" "$(le_told 'builder reported done'):$(le_told 'signed .* off at'):$(le_told 'is green'):$(le_told 'is ready')" "1:1:1:1"
 }
 
+tick_comment_prefix() { # the lead's PR-opened comment starts with the prefix tick's comment filter skips
+  eq "comments: the lead brief and the house rule name the [fleet] PR opened: prefix" \
+    "$(grep -c '\[fleet\] PR opened:' "$SCRIPTS/../templates/build.json" "$SCRIPTS/../rules/house.md" | cut -d: -f2 | paste -sd, -)" "1,1"
+  eq "comments: a line that starts with [fleet] is not forwarded" \
+    "$(jq -nr '"[fleet] PR opened: https://x/pull/1 It adds a flag." | test("^\\s*\\[fleet\\]|(^|\n)\\s*## In plain English")')" true
+}
+
 tick_suite() {
   tick_opened
   tick_misc
@@ -332,4 +339,5 @@ tick_suite() {
   tick_health
   tick_lead_events
   tick_one_signoff
+  tick_comment_prefix
 }

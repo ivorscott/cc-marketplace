@@ -47,8 +47,9 @@ set -euo pipefail
 . "$(dirname "$0")/common.sh"
 require_herdr
 
-usage="usage: tell.sh <team/role | herdr agent> <text> [--no-confirm] [--fix] [--keep-queue] [--brief | --brief-file PATH]"
-target="${1:?$usage}"; text="${2:?$usage}"; shift 2
+usage="usage: tell.sh <team/role | herdr agent> <text> [--no-confirm] [--fix] [--keep-queue] [--brief | --brief-file PATH] (flags go before or after the text)"
+target="${1:?$usage}"; shift
+text=""; have_text=false
 confirm=true; is_brief=false; brief_file=""; fix=false; keep_queue=false
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -57,9 +58,12 @@ while [ $# -gt 0 ]; do
     --keep-queue) keep_queue=true; shift ;;
     --brief) is_brief=true; shift ;;
     --brief-file) is_brief=true; brief_file="${2:?--brief-file needs a path}"; shift 2 ;;
-    *) die "unknown option: $1" ;;
+    --*) die "unknown option: $1" "Usage: fleet tell <team> \"<text>\" [--fix]; the flags go before or after the text" ;;
+    *) ! $have_text || die "a second text argument: $1" "Quote the text as one argument: fleet tell <team> \"<text>\" [--fix]"
+       text="$1"; have_text=true; shift ;;
   esac
 done
+$have_text || die "$usage"
 
 ref="$target"; pane=""; transcript=""
 case "$target" in
