@@ -495,6 +495,3 @@ waited on merged (events to the lead), the loop ending when a tool cannot answer
 | Q18 | A signed-off team waiting for its merge | Ready, a state of its own; the loop never parks |
 | Q19 | Must the Orchestrator never edit code? | No: the rule is removed; it edits code when asked, through a pull request |
 | Q20 | Who retires a team when its PR merges? | The loop, at once. `merged` is a notice for follow-up work, never a request to retire |
-| Q21 | What does `fleet status` show by default? | This machine's teams and merge queue; `--all` adds every machine |
-| Q22 | How does the Orchestrator read a wake without a long reply? | `fleet status --terse`: notices and what is for the owner, nothing when there is none; the table only when the owner asks |
-| Q23 | `fleet candidates` and its skipped list | The bootable list only; the skipped line with `--skipped` |
