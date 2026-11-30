@@ -149,7 +149,7 @@ writes it.
 A worker is finished only when it says so:
 
 ```sh
-registry.sh done <name> --outcome <Shipped|Partial|Failed> --summary "<one line>"
+registry.sh done <name> --outcome <Shipped|Partial|Failed> --summary "<one line>"   # a tester's Partial needs a reason for each unverified item
 ```
 
 This sets `status=Done`, records the outcome and raises a herdr notification. An agent that
