@@ -341,8 +341,20 @@ cfg_write() {
 ready_teams() {
   local f; f="$(queue_file)"
   [ -s "$f" ] || { echo '[]'; return 0; }
+  # The registry beats the cache: a team with a worker Working or Booting, a row in Needs input or marked fixing is live, whatever the cache says.
   jq -c --slurpfile r <("$FLEET_SCRIPTS/registry.sh" list) '(.queue.ready // []) | map(.url) as $u
-    | [$r[0][] | select((.pr // "") as $p | $p != "" and ($u | index($p)) != null) | .team] | unique' "$f" 2>/dev/null || echo '[]'
+    | ($r[0] | map(select(((.name | endswith("/lead") | not) and (.status == "Working" or .status == "Booting")) or .status == "Needs input" or (.fixing // "") == "true") | .team) | unique) as $busy
+    | [$r[0][] | select((.pr // "") as $p | $p != "" and ($u | index($p)) != null) | .team | select(. as $t | $busy | index($t) | not)] | unique' "$f" 2>/dev/null || echo '[]'
+}
+# slot_room [exclude-team]: "<live> <cap> <ok|full|usage>", the one answer boot, tick's slot_free and status share: ok when
+# the next boot would be accepted by the live count and the usage backoff (full: at max_teams; usage: backing off).
+slot_room() {
+  local live cap st=ok ub nowe
+  live="$(live_team_count "${1:-}")"; cap="$(max_teams)"
+  [ "$live" -lt "$cap" ] || st=full
+  ub="$(usage_backoff_until)"; nowe="$(jq -rn --arg t "${FLEET_NOW:-$(now)}" '$t | fromdateiso8601')"
+  [ "$st" != ok ] || [ "$ub" -le "$nowe" ] || st=usage
+  printf '%s %s %s\n' "$live" "$cap" "$st"
 }
 live_team_count() {
   "$FLEET_SCRIPTS/registry.sh" list --live | jq -r --arg x "${1:-}" --argjson repos "$(config_list repos)" --argjson ready "$(ready_teams)" '
@@ -609,7 +621,26 @@ tick_state_write() { # tick_state_write <json>
 
 # forge_pr_json <pr url>: read-only PR state as JSON. Fails (stderr says why) when gh can't tell.
 forge_pr_json() {
-  "$FLEET_GH" pr view "$1" --json state,mergeable,statusCheckRollup,headRefOid,body,url,isDraft
+  local j
+  j="$("$FLEET_GH" pr view "$1" --json state,mergeable,mergeStateStatus,baseRefName,statusCheckRollup,headRefOid,body,url,isDraft)" || return
+  if [ "$(jq -r '.mergeStateStatus // ""' <<<"$j" 2>/dev/null)" = BEHIND ] &&
+    [ "$(repo_strict "$(printf '%s' "$1" | sed -E 's#^https?://[^/]+/([^/]+/[^/]+)/pull/.*#\1#')" "$(jq -r '.baseRefName // "main"' <<<"$j")")" = false ]; then
+    j="$(jq -c 'del(.mergeStateStatus)' <<<"$j")" # the repo does not require an up-to-date branch: BEHIND is not a reason to wait
+  fi
+  printf '%s\n' "$j"
+}
+# repo_strict <owner/name> <base branch>: does the repo require a branch to be up to date with its base before merging
+# (required status checks "strict")? Prints true, false or unknown (gh cannot read the protection: treated as true, so a BEHIND PR
+# is not called ready). One read per repo and branch every 30 minutes, kept in strict.json in the state dir.
+repo_strict() {
+  local f="$FLEET_STATE_DIR/strict.json" k="$1@$2" v at n; n="$(date +%s)"
+  v="$(jq -r --arg k "$k" '.[$k].v // ""' "$f" 2>/dev/null || true)"; at="$(jq -r --arg k "$k" '.[$k].at // 0' "$f" 2>/dev/null || echo 0)"
+  if [ -n "$v" ] && [ $((n - at)) -lt 1800 ]; then printf '%s\n' "$v"; return 0; fi
+  v="$("$FLEET_GH" api "repos/$1/branches/$2/protection/required_status_checks" --jq '.strict' 2>/dev/null || true)"
+  case "$v" in true | false) ;; *) v=unknown ;; esac
+  mkdir -p "$FLEET_STATE_DIR" 2>/dev/null || true
+  { jq -c --arg k "$k" --arg v "$v" --argjson n "$n" '(. // {}) + {($k): {v: $v, at: $n}}' "$f" 2>/dev/null || jq -nc --arg k "$k" --arg v "$v" --argjson n "$n" '{($k): {v: $v, at: $n}}'; } >"$f.tmp" 2>/dev/null && mv "$f.tmp" "$f" || true
+  printf '%s\n' "$v"
 }
 
 # PR_DEFS: jq definitions for whether a PR is ready to merge, the one rule tick's pr_ready and the merge queue
@@ -624,7 +655,8 @@ forge_pr_json() {
 #   pr_missing($signoff; $nociok)   what keeps it from being ready, [] when it is ready: its state when not open,
 #                                   "no sign-off", "signed <sha7> ≠ head", "CI pending", "CI red", "no CI checks",
 #                                   "conflicting", "mergeable unknown" (GitHub still computing: never read as
-#                                   conflicting), "draft", "held". Ready: open, the tester's signed SHA is the head
+#                                   conflicting), "behind main" (mergeStateStatus BEHIND; forge_pr_json and queue.sh drop it
+#                                   for a repo that does not require up-to-date branches), "draft", "held". Ready: open, the tester's signed SHA is the head
 #                                   (a short SHA counts as the full one it starts), CI green or none, mergeable, not a
 #                                   draft, not held.
 #   pr_missing($signoff; $nociok; $comment)   the same, plus "comment not answered" when $comment is true: a comment on
@@ -648,6 +680,7 @@ PR_DEFS='def pr_signoff($rows; $team; $url): [$rows[] | select(type == "object" 
        (if $so == "" then "no sign-off" elif ($head != "" and ($head | startswith($so))) | not then "signed \($so[0:7]) ≠ head" else empty end),
        (if $ci == "pending" then "CI pending" elif $ci == "red" then "CI red" elif $ci == "unknown" then "no CI checks" else empty end),
        (if .mergeable == "CONFLICTING" then "conflicting" elif .mergeable != "MERGEABLE" then "mergeable unknown" else empty end),
+       (if .mergeStateStatus == "BEHIND" then "behind main" else empty end),
        (if .isDraft == true then "draft" else empty end),
        (if pr_held then "held" else empty end)];
   def pr_missing($signoff; $nociok; $comment): pr_missing($signoff; $nociok) + (if $comment == true then ["comment not answered"] else [] end);
@@ -1207,7 +1240,7 @@ roles_line() {
 # Retired, or only the teams named, then "Waiting on you: ..." when a P0 or P1 is open, a blank line between the three
 # (reply). "No teams." when there is none. State is the worst agent state, one word (Parked when the team is parked);
 # Needs you is the team's most severe open escalation, else what its state needs, else -. A team with a PR in the
-# queue (--queue) says what the queue says ("rebase after #N") or "merge the PR": a Done team and a Parked one alike,
+# queue (--queue) says what the queue says ("catch up after #N") or "merge the PR": a Done team and a Parked one alike,
 # so parking a signed-off team changes its State and not its Needs you. A Parked team with no queue given says "merge
 # the PR" when it was parked at sign-off (parked_reason signed-off), else -.
 # machine_names: JSON {machine key: display name} for the Machine column: this machine's name, and the other machines'
@@ -1458,7 +1491,7 @@ render_notice() {
       if [ -n "$d" ]; then n="Catch-up refused ($d): bring the team back when a slot frees, then tell its lead to merge main into the PR"
       elif [ "$(jq -r '.lead_told == false' <<<"$e")" = true ]; then n="Lead not reached: tell it to merge main into the PR and have the tester sign off again"
       else n="Lead told to merge main into the PR and have the tester sign off again"; fi
-      render_line event event=Conflicting name="$name" what="$(pr_link "$url") conflicts $(if [ -n "$o" ]; then printf 'after %s merged' "$o"; else printf 'with main'; fi)" next="$n" ;;
+      render_line event event=Conflicting name="$name" what="$(pr_link "$url") $(if [ "$(jq -r '.detail // ""' <<<"$e")" = "behind main" ]; then printf 'is behind main'; else printf 'conflicts '; if [ -n "$o" ]; then printf 'after %s merged' "$o"; else printf 'with main'; fi; fi)" next="$n" ;;
     input_pending) render_line input_pending name="$name" text="$(jq -r '.detail // ""' <<<"$e")" ;;
     pr_opened) render_line pr_opened pr="$(pr_link "$url")" issue="$(team_issue "$team")" told="Lead not reached: tell it to start the tester" ;;
     dead) render_line event event=Dead name="$name" what="its agent is gone" next="Tick respawns it once in $(const_int RESPAWN_WINDOW_HOURS 6)h (after herdr's resume window when the server just restarted), then escalates P1" ;;
@@ -1610,16 +1643,20 @@ notices_show() {
   notices_lock || return 0
   n="$(wc -l <"$f" | tr -d ' ')"; s="$(cat "$f.shown" 2>/dev/null || true)"
   case "$s" in "" | *[!0-9]*) s=0 ;; esac; [ "$s" -le "$n" ] || s=0
-  [ "$s" -ge "$n" ] || tail -n +$((s + 1)) "$f" | jq -Rrn --slurpfile reg <(cat "$FLEET_REGISTRY" 2>/dev/null || echo '{}') --argjson holds "$(holds_json)" "$ESC_DEFS"'
+  local room; room="$(slot_room 2>/dev/null | awk '{print $3}')"
+  [ "$s" -ge "$n" ] || tail -n +$((s + 1)) "$f" | jq -Rrn --slurpfile reg <(cat "$FLEET_REGISTRY" 2>/dev/null || echo '{}') --slurpfile q <(cat "$(queue_file)" 2>/dev/null || echo '{}') --arg room "${room:-ok}" --argjson holds "$(holds_json)" "$ESC_DEFS"'
     ($reg[0] // {}) as $r | [($r.agents // {})[] | select(type == "object" and .status != "Retired")] as $rows
     | [($r.agents // {})[] | select(type == "object") | .name as $n | escs[] | select(.resolved_at == null) | "\($n)|\(.id)"] as $open
     | (($r.prefs // {}).version_ok // "") as $ok
+    | (($q[0].queue // null) | if . == null then null else [(.ready // [])[] | .url] end) as $qready
     | def handled: . as $x | ($x.team // "") as $t | [$rows[] | select(.team == $t)] as $g
         | ($t != "" and ($g | length) == 0)
           or ($t != "" and ($x.url // "") != "" and ([$g[] | .pr // empty] | index($x.url)) == null)
           or ($t != "" and ($x.issue // "") != "" and ([$g[] | .issue // empty] | index($x.issue)) == null)
           or (($x.esc // "") != "" and ($open | index($x.esc)) == null)
           or ($x.type == "pr_ready" and ($x.url // "") != "" and ($holds | has($x.url)))
+          or ($x.type == "pr_ready" and ($x.url // "") != "" and $qready != null and ($qready | index($x.url)) == null)
+          or ($x.type == "slot_free" and $room != "ok")
           or ($x.type == "stale_version" and ($x.to // "") != "" and $ok == $x.to)
           or (($x.type == "failed" or $x.type == "brief_failed") and ([$rows[] | select(.name == $x.name and .status == "Failed")] | length) == 0);
       def newer($x; $y): ($x.type == "slot_free" and $y.type == "slot_free") or ($y.url == $x.url and ($x.url // "") != "" and (
