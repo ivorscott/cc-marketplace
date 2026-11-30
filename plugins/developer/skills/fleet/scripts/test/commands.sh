@@ -72,7 +72,8 @@ commands_decide() { # decide: the recommended option taken, the list, the owner'
   "$REG" escalate dc-a/lead P1 "which database?" "use postgres" sqlite >/dev/null 2>&1
   local id out
   id="$("$REG" escalations --open | jq -r '[.[] | select(.parked != true)][0].id')"
-  gold decide "$("$SCRIPTS/decide.sh" dc-a "$id" 2>&1)"
+  gold decide "$("$SCRIPTS/decide.sh" dc-a "$id" 2>&1 | sed "s#$id#<id>#")"
+  gold decide-show "$("$FL" decide dc-a "$id" --show 2>&1 | sed "s#$id#<id>#")"
   eq "commands: decide resolves it and tells the lead" "$("$REG" escalations --open | jq length):$(grep -c 'use postgres' "$HERDR_LOG")" "0:1"
   "$REG" escalate dc-a/lead P2 "rename the flag?" yes no >/dev/null 2>&1
   id="$("$REG" escalations --open | jq -r '.[0].id')"

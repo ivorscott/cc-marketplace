@@ -121,8 +121,9 @@ one command's full usage. What each prints:
 - **candidates:** one line per bootable issue (`DEV-10 · P2 · title · ready`), then `skipped:` with each reason.
 - **claim:** `Claimed DEV-1 for fleet:test.` · `--who`: `DEV-2: held by fleet:other, heartbeat lapsed.` ·
   `--take`: `Took over DEV-2 from fleet:other.`
-- **decide:** `Decided dc-a/lead: which database? → use postgres.`, or the `Parked …` line for a human-only question.
-  No arguments: the open questions as a table. `--answer`: `Answered <agent> <id>: <answer>`.
+- **decide:** `Decided dc-a/lead <id> on <PR url>.`, or the `Parked …` line for a human-only question.
+  No arguments: the open questions as a table. `--answer`: `Answered <agent> <id>: <answer>`. `--show`: one question
+  whole (question, options, decision); the chat line stays short and the details are fetched when you ask.
 - **hold:** `Held <PR>: wait for the release. It is not ready to merge, and new work branches from main.` ·
   `--off`: `Unheld <PR>: back in the merge queue.`
 - **park:** `Parked build-gold: slot free, worktrees and claim kept.` · `--undo`: `Unparked build-old: lead, builder back.`
