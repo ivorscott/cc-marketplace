@@ -18,6 +18,7 @@ House rules (fleet). They apply to every agent on every team. A rule here is a f
 - Before escalating, check for a duplicate. Use the tracker's "blocked by" relation for dependencies. A CI change is allowed in the PR and is flagged when the plan is made.
 - One test run per PR head, and it is CI. No agent re-runs locally what CI runs. While iterating, a builder runs only the test sections it touched, then pushes.
 - Test sizing: tooling and skills get smoke tests plus shellcheck in CI; app code touching data, auth or billing gets the full suite plus e2e. The CI budget is about 5 minutes. Tests use no wall-clock assertions and no real timeouts.
+- Test what is worth testing, not everything. Before adding a test case, ask whether it does more harm than good: lines to maintain, CI time, flakiness, and side effects on the machine it runs on. About 90% coverage is enough; do not chase the rest, and do not write a test whose only job is to guard another test. When a test case is itself the problem, removing it is a valid fix.
 - One PR per coupled feature: no stacked slices and no per-slice releases.
 - Review rounds: one full review per PR, then deltas only. Only HIGH findings block. After 2 rounds on the same area its scope freezes: new findings go to a residual list in the PR body, or the lead brings the user options. There is no third blind round.
 - Reproductions run only in `fleet sandbox` (temporary state and config, shims, no live registry, no tracker key). Never point a scratch run at the live fleet.
