@@ -58,7 +58,7 @@ Every team has one state, and every state says who moves next.
 | Retired | Closed. Worktrees removed | Nobody | Nothing |
 
 The **Needs you** column says what a team needs from you, or `-`. Below the table, `Waiting on you:` lists questions
-only you can answer, and `Merge in this order:` lists every ready PR in the order to merge them.
+only you can answer, `Parked for you:` gives each parked question in full with the command that answers it, and `Merge in this order:` lists every ready PR in the order to merge them.
 
 ## Your day
 
