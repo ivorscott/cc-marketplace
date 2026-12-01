@@ -48,16 +48,23 @@ A severity is `**P0**` or `**P1**` in bold (they wait on you) and `P2` plain, wh
 | <team> | <machine> | [DEV-1](url) <title> | <PR url> | <state> | <needs you> |
 
 Waiting on you: <team/role> **<P0|P1>**: <question>; …
+
+Parked for you:
+
+- <team/role> **<P0|P1|P2>** `<id>`: <full question>
+  - Recommended: <first option>
+  - Answer: `fleet decide <team/role> <id> --answer "<your answer>"`
 ```
 
 The summary line counts the teams by State, in words, and names only the states some team is in (`1 team · 1
 working`; blocked is Stalled, Failed and Zombie together). One row per team that has a row not yet Retired, parked
 teams included. State is the worst agent state as one word: `Working`, `Idle`, `Waiting` (an agent that needs input;
 the Needs you cell says why), `Stalled`, `Failed`, `Zombie`, `Parked` or `Done`. Needs you is the team's most severe open escalation (`**P1**:
-<question>`; a parked one reads `**P1** parked: <full question> (rec: <option>)`), else what its state needs (`answer its prompt`, `ask for its done step`, `agent gone: respawn or
+<question>`; a parked one reads `**P1** parked: <question>`), else what its state needs (`answer its prompt`, `ask for its done step`, `agent gone: respawn or
 retire`, `brief not delivered`, `merge the PR` or the queue's `rebase after #N`, `retire the team`), else `-`. A
-parked team with an open PR the queue lists says what a Done team says; with no PR in the queue it is `-`. `Waiting on
-you` appears while a P0 or P1 or any parked escalation is open (this machine's escalations; a parked one of a retired team too). With no team: `No teams.`
+parked team with an open PR the queue lists says what a Done team says; with no PR in the queue it is `-`. A cell never holds a long text: a question in it is cut at a word at 60 characters and ends with `…`, and no Needs you cell passes 90.
+`Waiting on you` appears while a P0 or P1 that is not parked is open. `Parked for you` appears while a parked escalation is open (a parked one of a
+retired team too): the only place the full question is printed, as a list under the table with the recommended option and the command that answers it. Both are this machine's escalations. With no team: `No teams.`
 
 One table for every machine: Machine is this machine's name (`machine_name`, else its host name) on its own rows and the other machine's own name, from its label description (its key when it has none), on the rows read
 from its published summary (a summary older than `lease_hours` stays in the table, and its PR is never counted ready). The rows whose PR is in the merge queue come first, in the queue's order, then the rest by team; there

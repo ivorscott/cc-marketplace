@@ -1131,6 +1131,10 @@ team_lifecycle() { jq -c "$LIFECYCLE_JQ"' lifecycle' <<<"$1"; }
 # last; group is the summary line's name for one; sev puts P0 and P1 in bold; ago($now) turns an ISO time into
 # "5m ago", "3h ago" or "2d ago".
 RENDER_DEFS='def md: tostring | gsub("[\r\n\t]+"; " ") | gsub("\\|"; "\\|");
+  # short($n): one line of at most $n characters, cut at a word and ended with an ellipsis when it was longer. Every
+  # table cell that holds free text goes through it, so a long question never ends up inside a table.
+  def short($n): (. // "") | tostring | gsub("[\r\n\t]+"; " ")
+    | if length <= $n then . else (.[0:$n + 1] | if test(" ") then sub(" +[^ ]*$"; "") else .[0:$n] end) + "…" end;
   def short_title: (. // "") | tostring | gsub("[\r\n\t]+"; " ") | sub("^[A-Za-z][A-Za-z0-9]*: "; "")
     | if length <= 40 then . else (.[0:41] | if test(" ") then sub(" [^ ]*$"; "") else .[0:40] end) end;
   def short_issue_url: sub("(?<k>/issue/[^/?#]+).*$"; "\(.k)");
@@ -1171,8 +1175,8 @@ RENDER_DEFS='def md: tostring | gsub("[\r\n\t]+"; " ") | gsub("\\|"; "\\|");
     def held($u): ([($q.on_hold // [])[] | select(.url == $u)] | first);
     def hold_cell($u): "on hold" + (if (held($u).note // "") != "" then ": \(held($u).note)" else "" end);
     def merge_cell($u): if held($u) != null then hold_cell($u) else (qready($u)) as $r | if $r != null and ($r.after // "—") != "—" then $r.after else "merge the PR" end end;
-    if $e != null and ($e.parked // false) then "\($e.severity | sev) parked: \($e.message) (rec: \(($e.options // [])[0] // "none"))"
-    elif $e != null then "\($e.severity | sev): \($e.message | .[0:60])"
+    if $e != null and ($e.parked // false) then "\($e.severity | sev) parked: \($e.message | short(60))"
+    elif $e != null then "\($e.severity | sev): \($e.message | short(60))"
     elif any($g[]; .status == "Needs input") then ($g | map(.status_detail // "") | map(select(. != "")) | first // "answer its prompt")
     elif $state == "Stalled" then ({"an agent is gone": "agent gone: respawn or retire", "a brief did not arrive": "brief not delivered",
         "a prompt blocks an agent": "answer its prompt"}[$l.reason] // "ask for its done step")
@@ -1204,7 +1208,8 @@ roles_line() {
 
 # render_table [--queue <queue JSON>] [--peers <rows JSON>] [team...]: the team table of the registry as it stands (no
 # herdr call): the summary line ("3 teams · 2 working · 1 blocked"), then one row per team that has a row not yet
-# Retired, or only the teams named, then "Waiting on you: ..." when a P0 or P1 is open, a blank line between the three
+# Retired, or only the teams named, then "Waiting on you: ..." when a P0 or P1 is open and "Parked for you:" (a list: each
+# parked question in full, its recommended option and the command that answers it), a blank line between them
 # (reply). "No teams." when there is none. State is the worst agent state, one word (Parked when the team is parked);
 # Needs you is the team's most severe open escalation, else what its state needs, else -. A team with a PR in the
 # queue (--queue) says what the queue says ("rebase after #N") or "merge the PR": a Done team and a Parked one alike,
@@ -1262,18 +1267,22 @@ render_table() {
                elif $r != null then (if ($r.after // "—") != "—" then $r.after else "merge the PR" end) else null end)
              // ((.needs // "") | if . == "" then "-" else . end))}]) as $other
     | ($local + $other | map(. + {n: (qready(.pr_url) | .n // 1000000)}) | sort_by([.n, .team, .machine])) as $t
-    | ([$esc[] | select(((.severity | IN("P0", "P1")) or (.parked // false)) and (.team | shown))
-           | if (.parked // false) then "\(.name) \(.severity | sev) parked: \(.message | md) (rec: \((.options // [])[0] // "none" | md))" else "\(.name) \(.severity | sev): \(.message | .[0:60] | md)" end]
+    | ([$esc[] | select((.severity | IN("P0", "P1")) and ((.parked // false) | not) and (.team | shown))
+           | "\(.name) \(.severity | sev): \(.message | short(60) | md)"]
           | if length > 0 then "Waiting on you: " + join("; ") else null end) as $wait
-    | if ($t | length) == 0 then ["No teams.", ($esc | map(select(.parked // false)) | if length > 0 then ($wait // empty) else empty end)] | join("\n\n") else
+    # A parked escalation is the one place the full question is printed: a list under the table, never a cell.
+    | ([$esc[] | select((.parked // false) and (.team | shown))
+           | "- \(.name) \(.severity | sev) `\(.id)`: \(.message | short(100000))\n  - Recommended: \((.options // [])[0] // "none" | short(100000))\n  - Answer: `fleet decide \(.name) \(.id) --answer \"<your answer>\"`"]
+          | if length > 0 then "Parked for you:\n\n" + join("\n") else null end) as $parked
+    | if ($t | length) == 0 then ["No teams.", ($parked // empty)] | join("\n\n") else
         [([$t | length | "\(.) team\(if . == 1 then "" else "s" end)"]
           + ([$t[].state | sub(" \\(stale .*$"; "")] as $s | ["Working", "Idle", "Waiting", "Stalled", "Ready", "Parked", "Done"]
             | map(. as $w | group as $g | ([$s[] | select(group == $g)] | length) as $n | select($n > 0) | "\($n) \($g)"))
           | join(" · ")
           + ([$rows[] | select(.tier != "Orchestrator" and .status != "Retired" and .fixing == "true" and (.team | shown)) | .team] | unique | length | if . > 0 then " · \(.) fixing" else "" end)),
          (["| Team | Machine | Issue | PR | State | Needs you |", "|---|---|---|---|---|---|",
-           ($t[] | "| \(.team | md) | \($names[.machine] // .machine | md) | \(.issue) | \(.pr) | \(.state | md) | \(.needs | md) |")] | join("\n")),
-         ($wait // empty)]
+           ($t[] | "| \(.team | md) | \($names[.machine] // .machine | md) | \(.issue) | \(.pr) | \(.state | md) | \(.needs | short(90) | md) |")] | join("\n")),
+         ($wait // empty), ($parked // empty)]
         | join("\n\n")
       end'
 }

@@ -14,7 +14,7 @@
 # What stays the human's is never decided here: a P0, or a question that touches merging, production, infrastructure applies,
 # secrets or branch protection. That part is parked: the lead is told to set it aside and carry on with other work, the
 # escalation stays open and is marked parked (`registry.sh park-esc`; retire and next leave it, only `resolve` closes it), so
-# status, "Waiting on you" and the morning report show it with its full question until the owner answers, tick reminds
+# status ("Parked for you", under the table) and the morning report show it with its full question until the owner answers, tick reminds
 # every parked_remind_hours, and one push goes out. Nothing human-only is ever approved. Prints one line:
 # `Decided <name> <id> on <PR url>.` (no ` on ...` without a PR) or `Parked <name> <id> <sev>: <full question>. Recommended:
 # <option>. Needs you: fleet decide <name> <id> --answer "<your answer>".` (a second decide: `Already parked ...`). A decision's
