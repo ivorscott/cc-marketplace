@@ -77,7 +77,7 @@ commands_decide() { # decide: the recommended option taken, the list, the owner'
   eq "commands: decide resolves it and tells the lead" "$("$REG" escalations --open | jq length):$(grep -c 'use postgres' "$HERDR_LOG")" "0:1"
   "$REG" escalate dc-a/lead P2 "rename the flag?" yes no >/dev/null 2>&1
   id="$("$REG" escalations --open | jq -r '.[0].id')"
-  eq "commands: decide with no arguments lists the open question" "$("$FL" decide | grep -c "^| $id | P2 | dc-a/lead | rename the flag? |")" 1
+  eq "commands: decide with no arguments lists the open question" "$("$FL" decide | grep -A2 "^1\. dc-a/lead P2 \`$id\`: rename the flag?" | tr '\n' '~')" "1. dc-a/lead P2 \`$id\`: rename the flag?~   - A) yes (recommended)~   - B) no~"
   : >"$HERDR_LOG"; out="$("$FL" decide dc-a "$id" --answer "keep it" 2>&1)"
   gold decide-answer "$(printf '%s\n' "$out" | sed "s#$id#<id>#")"
   eq "commands: decide --answer tells the lead, then closes it" "$(grep -c 'The owner answered your question' "$HERDR_LOG"):$("$REG" escalations --open | jq length)" "1:0"

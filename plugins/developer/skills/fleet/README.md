@@ -58,7 +58,7 @@ Every team has one state, and every state says who moves next.
 | Retired | Closed. Worktrees removed | Nobody | Nothing |
 
 The **Needs you** column says what a team needs from you, or `-`. Below the table, `Waiting on you:` lists questions
-only you can answer, `Parked for you:` gives each parked question in full with the command that answers it, and `Merge in this order:` lists every ready PR in the order to merge them.
+only you can answer, `2 decisions need you. Say "decide".` counts the questions parked for you, and `Merge in this order:` lists every ready PR in the order to merge them.
 
 ## Your day
 
@@ -75,7 +75,8 @@ Merge in this order:
 | 1 | https://github.com/acme/app-api/pull/12 | DEV-12 | test | — |
 | 2 | https://github.com/acme/app-web/pull/5 | DEV-5 | test | — |
 
-Not ready: https://github.com/acme/app-api/pull/13 ✗ no sign-off
+Not ready:
+- https://github.com/acme/app-api/pull/13 ✗ no sign-off
 ```
 
 Merge on your code host. The fleet never merges. When a PR merges, the loop retires its team and starts the next issue.
@@ -84,10 +85,20 @@ Merge on your code host. The fleet never merges. When a PR merges, the loop reti
 What touches merging, production, infrastructure, secrets or branch protection waits for you:
 
 ```
-Still parked for you: build-api/lead 20261024T080000Z-1 P1: merge the PR now?. Recommended: wait for CI. Needs you: fleet decide build-api/lead 20261024T080000Z-1 --answer "<your answer>".
+1 decision needs you. Say "decide".
 ```
 
-`fleet decide` with no arguments lists every open question. Answer one with `--answer`: the lead is told and the
+Say "decide" to the Orchestrator. It lists each question with its options, the recommended one first:
+
+```
+1 decision needs you. Answer in your own words.
+
+1. build-api/lead **P1** `20261024T080000Z-1`: merge the PR now?
+   - A) wait for CI (recommended)
+   - B) merge now
+```
+
+Answer in your own words ("A", "wait for CI", or anything else). The Orchestrator records it, the lead is told and the
 question closes.
 
 ```
@@ -122,7 +133,7 @@ one command's full usage. What each prints:
 - **candidates:** one line per bootable issue (`DEV-10 · P2 · title · ready`), then `skipped:` with each reason.
 - **claim:** `Claimed DEV-1 for fleet:test.` · `--who`: `DEV-2: held by fleet:other, heartbeat lapsed.` ·
   `--take`: `Took over DEV-2 from fleet:other.`
-- **decide:** `Decided dc-a/lead <id> on <PR url>.`, or the `Parked …` line for a human-only question.
+- **decide:** `Decided dc-a/lead <id> on <PR url>.`, or the short `Parked …` line for a human-only question.
   No arguments: the open questions as a table. `--answer`: `Answered <agent> <id>: <answer>`. `--show`: one question
   whole (question, options, decision); the chat line stays short and the details are fetched when you ask.
 - **hold:** `Held <PR>: wait for the release. It is not ready to merge, and new work branches from main.` ·

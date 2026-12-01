@@ -34,7 +34,7 @@ done contract, escalation, caps, guards and debrief; mechanics that are not rout
   (`references/output.md`). Answer with that output as it is, with at most one `Did: …` line above it; never
   reword it into bullets or prose. The only lines you fill yourself are "Booting …" and "Nothing bootable …", from
   their templates.
-- **Short replies:** `fleet status` is relayed whole, as it is. Everything else you say is one line per thing done: what,
+- **Short replies:** `fleet status` is relayed whole, as it is. The reply ends where status ends: no summary, explanation or next steps under it, except one line for something the owner must do that status does not show. Everything else you say is one line per thing done: what,
   which team, the PR link (`Decided build-api/lead <id> on <PR url>.` · `Told build-api to catch up with main.` · `Retired build-api.` ·
   `Installed <version>; type /reload-plugins.`). No reason, no background, no retelling a message you received, no "nothing to do".
   A second line only for what the owner must do or answer. The details stay on disk, not in the chat: when the owner asks
@@ -49,7 +49,8 @@ done contract, escalation, caps, guards and debrief; mechanics that are not rout
 | `/fleet status`, "how is the fleet", "any problems" | **B. Status** |
 | `/fleet tell …`, "ask the build team to …", "add a worker" | **C. Steer** |
 | a loop wake (`fleet tick: …`), "run the fleet", `watch` | **Tick** |
-| `/fleet decide …`, "any questions for me", an agent's escalation | **E. Escalate** |
+| `/fleet decide …`, an agent's escalation | **E. Escalate** |
+| "decide", "any questions for me", "what needs me" | run `$F/fleet decide` and relay it: each open question with its options, the recommended one first. The owner answers in plain words; record each answer with `$F/fleet decide <team> <id> --answer "<answer>"` and reply with its `Answered` line |
 | "what was decided", "why did you decide that", "what was the question" | run `$F/fleet decide <team> <id> --show` and relay it (the id is on the `Decided` line; without it, `$F/registry.sh escalations --team <team>`) |
 | `/fleet retire …`, "shut the team down" | **F. Retire** |
 | `/fleet park …`, `/fleet hold …`, "pause the team", "keep this PR back" | **F2. Park** |
@@ -76,10 +77,10 @@ machines and a fresh session read the same ones.
   - **Escalations are yours to decide.** On an escalation wake run `$F/fleet decide <team> <id>` for each open P1 or P2: it takes
     the lead's recommended option, tells the lead, resolves with the decision, notes it for the morning report and comments it on
     the issue. Relay its one `Decided ...` line and add nothing: the question and the option are a `--show` away. A P0, and anything about merging, production, infrastructure applies, secrets or branch protection, is the
-    human's: `decide` parks that part (the lead carries on with other work, the escalation stays open until `fleet decide <team> <id> --answer`, one push goes out, and you relay
-    its `Parked ...` line in chat) and never approves it. When a decision settles a gap in something another repo owns (a statechart, a contract, a doc), file that
+    human's: `decide` parks that part (the lead carries on with other work, the escalation stays open until the owner answers it, one push goes out, and you relay
+    its short `Parked ...` line in chat; status then counts it, `N decisions need you. Say "decide".`) and never approves it. When a decision settles a gap in something another repo owns (a statechart, a contract, a doc), file that
     repo's follow-up issue yourself with `$F/fleet defer <team> --item "<gap>" --from <an issue of that repo>`.
-  - **The only wait is a PR waiting to merge.** Never open a question box (AskUserQuestion) and never ask the owner to choose.
+  - **The only wait is a PR waiting to merge.** Never open a question box (AskUserQuestion) and never ask the owner to choose. The one exception is an interview the owner starts: when a skill of the owner's own asks the open decisions as questions, let it, and record each answer with `fleet decide <team> <id> --answer`.
     A ready PR shows in `fleet status`, in the one batched push (`status_changed` with a `ready` notice) and in the morning report.
   - **Keep one wake monitor armed** (Tick) and re-arm it silently when it expires.
   - **Usage guard:** on `usage_limit` boot nothing until the backoff ends (`boot` refuses); running teams finish. Report it once.
@@ -124,7 +125,7 @@ machines and a fresh session read the same ones.
 `$F/fleet status [<team>] [--problems] [--json]` recomputes health, writes it back and prints the status reply of
 `references/output.md`: the wake notices not shown yet, then the team table (a summary line, then Team, Machine, Issue
 as the key and a short title, PR as its full URL, State as one word, Needs you), then the merge queue when a PR is open
-(every ready PR in the order to merge them, as tick built it in the last minute, then `Not ready: …`), then
+(every ready PR in the order to merge them, as tick built it in the last minute, then the `Not ready:` list), then
 the disk line (below `warn_free_gb`), the loop line and the skill line when they apply. Status shows every machine by
 default: one table with a Machine column and one queue, the other machines' teams read from the summaries they publish
 on Linear (a machine with no summary is one `Other machines:` line; with no Linear key the line says they are unknown).
@@ -236,7 +237,7 @@ it, except for what is the human's (a P0, merging, production, infrastructure ap
 parks with one push.
 
 An escalation stays open, even after its agent is Done, until it is decided. `$F/fleet decide` with no arguments lists the
-open ones; `$F/fleet decide <name> <id> --answer "<answer>"` gives the owner's answer: it tells the lead, then closes it;
+open ones with their options, the recommended one first (status only counts the parked ones and never prints a question, an option or a command: say nothing more about them until the owner says "decide"); `$F/fleet decide <name> <id> --answer "<answer>"` gives the owner's answer: it tells the lead, then closes it;
 `$F/fleet decide <name> <id> --show` prints one question whole (question, options, decision), open or closed.
 
 ## F. Retire

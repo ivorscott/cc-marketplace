@@ -6,7 +6,7 @@
 #
 # The output is the status entry of references/output.md: the wake notices not shown yet (once, above the
 # rest), the team table (| Team | Machine | Issue | PR | State | Needs you |, one row per team with a row not yet
-# Retired, parked teams included, then "Waiting on you: ..." when a P0 or P1 is open and "Parked for you:" with each parked question in full), the merge queue when any
+# Retired, parked teams included, then "Waiting on you: ..." when a P0 or P1 is open and `N decisions need you. Say "decide".` while one is parked for the owner), the merge queue when any
 # PR is open (queue.sh: the ready PRs in the order to merge them, then "Not ready: ..."), and footer lines that
 # appear only when they apply: the focus, the disk (below warn_free_gb in config.toml), a loop with no
 # Orchestrator to wake, and a skill text in use older than the plugin installed (restart the session). --problems keeps only the teams that need someone. With a <team>, one row per agent of

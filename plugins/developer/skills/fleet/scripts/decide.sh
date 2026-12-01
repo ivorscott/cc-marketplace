@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Decide a lead's escalation on the owner's behalf, the way fleet run does: the recommended option, no human waiting.
 #
-#   decide.sh                                              the open questions, the open escalations as a table
+#   decide.sh                                              the decisions that need the owner: each open question, its options, the recommended one first
 #   decide.sh <team/lead | team> <escalation id>           decide it with the recommended option, or park what is the human's
 #   decide.sh <team/lead | team> <escalation id> --answer "<text>"   the owner's answer: the lead is told, the question is closed
 #   decide.sh <team/lead | team> <escalation id> --show    the whole of one question, open or closed: question, options, decision
@@ -14,10 +14,10 @@
 # What stays the human's is never decided here: a P0, or a question that touches merging, production, infrastructure applies,
 # secrets or branch protection. That part is parked: the lead is told to set it aside and carry on with other work, the
 # escalation stays open and is marked parked (`registry.sh park-esc`; retire and next leave it, only `resolve` closes it), so
-# status ("Parked for you", under the table) and the morning report show it with its full question until the owner answers, tick reminds
-# every parked_remind_hours, and one push goes out. Nothing human-only is ever approved. Prints one line:
-# `Decided <name> <id> on <PR url>.` (no ` on ...` without a PR) or `Parked <name> <id> <sev>: <full question>. Recommended:
-# <option>. Needs you: fleet decide <name> <id> --answer "<your answer>".` (a second decide: `Already parked ...`). A decision's
+# status counts it (`N decisions need you. Say "decide".`, under the table), `decide` with no arguments and the morning report show
+# its full question until the owner answers, tick reminds every parked_remind_hours, and one push goes out. Nothing human-only is
+# ever approved. Prints one line: `Decided <name> <id> on <PR url>.` (no ` on ...` without a PR) or `Parked <name> <sev>:
+# <question, cut at 100>. Say "decide".` (a second decide: `Already parked <name> <id>.`). A decision's
 # line is short on purpose: the question and the option taken stay in the registry, and `--show` prints them when the owner
 # asks. Orchestrator only.
 # Command: Decide a lead's escalation with the recommended option, or park what is the human's · e.g. fleet decide build-api 20261029T100000Z-1
@@ -27,7 +27,7 @@ set -euo pipefail
 registry="$FLEET_SCRIPTS/registry.sh"
 
 usage="usage: decide.sh [<team/lead | team> <escalation id> [--answer \"<text>\" | --show]]"
-if [ $# = 0 ]; then render_escalations "$("$registry" escalations --open)"; exit 0; fi
+if [ $# = 0 ]; then render_decisions "$("$registry" escalations --open)"; exit 0; fi
 who="${1:?$usage}"; id="${2:?$usage}"
 if [ "${3:-}" = --answer ]; then
   ans="${4:?--answer needs the answer}"
@@ -80,15 +80,15 @@ printf '%s' "$text" | grep -qiE '\b(merg(e|es|ed|ing)|prod|production|deploy(ing
 
 if $human; then
   if [ "$(jq -r '.parked // false' <<<"$esc")" = true ]; then # a second wake never re-parks or re-pushes
-    printf 'Already parked %s %s. Needs you: fleet decide %s %s --answer "<your answer>".\n' "$name" "$id" "$name" "$id"
+    printf 'Already parked %s %s.\n' "$name" "$id"
     exit 0
   fi
   prec="$(jq -r '(.options // [])[0] // "none"' <<<"$esc")"
   "$registry" park-esc "$name" "$id" >/dev/null
   "$FLEET_SCRIPTS/tell.sh" "$lead" "Decision (taken for the owner, who keeps this one): set that part aside and carry on with the rest of the work; do not wait. It stays open for the owner. Question was: $short" >/dev/null 2>&1 ||
     warn "could not tell $lead; the escalation is parked anyway"
-  line="$(printf 'Parked %s %s %s: %s. Recommended: %s. Needs you: fleet decide %s %s --answer "<your answer>".' "$name" "$id" "$sev" "$msg" "$prec" "$name" "$id")"
-  notify "Fleet needs you" "$(render_line alert cause="$name parked $sev $id: ${msg:0:200}. Recommended: ${prec:0:80}" next="fleet decide $name $id --answer \"<your answer>\"")" request alert || true
+  line="$(printf 'Parked %s %s: %s Say "decide".' "$name" "$sev" "$(jq -r "$RENDER_DEFS"'.message | short(100) | sentence' <<<"$esc")")"
+  notify "Fleet needs you" "$(render_line alert cause="$name parked $sev: ${msg:0:200}. Recommended: ${prec:0:80}" next="Say \"decide\" to the Orchestrator")" request alert || true
   printf '%s\n' "$line"
   exit 0
 fi
