@@ -149,7 +149,8 @@ has `type`, `team`, `name` and, where a PR exists, the full `url`. Act on each:
   restart at the next `next.sh` would switch it, and that waits for the user's go: relay the decision and wait.
   `next.sh` and `respawn.sh --restart` refuse with exit 5, naming both versions, until the user's yes is recorded,
   once per installed version: `registry.sh pref version_ok <installed version>`. Tick then asks nothing more for
-  that version (a newer install asks again), and the pending notice is dropped. After the yes, the user restarts the
+  that version (a newer install asks again), and the pending notice is dropped. `registry.sh pref version_ok auto` is a
+  standing yes: every installed version counts as approved, and tick never asks. After the yes, the user restarts the
   Orchestrator's Claude Code session (or runs /reload-plugins): Claude Code keeps serving the skill text the session
   started with, and `status` says so (`Skill <v> is running and <v> is installed`). On no, retire the team after its
   PR merges. A plain respawn of a dead agent does not ask.
@@ -226,7 +227,8 @@ has `type`, `team`, `name` and, where a PR exists, the full `url`. Act on each:
   restart at the next `next.sh` would switch it, and that waits for the user's go: relay the decision and wait.
   `next.sh` and `respawn.sh --restart` refuse with exit 5, naming both versions, until the user's yes is recorded,
   once per installed version: `registry.sh pref version_ok <installed version>`. Tick then asks nothing more for
-  that version (a newer install asks again), and the pending notice is dropped. After the yes, the user restarts the
+  that version (a newer install asks again), and the pending notice is dropped. `registry.sh pref version_ok auto` is a
+  standing yes: every installed version counts as approved, and tick never asks. After the yes, the user restarts the
   Orchestrator's Claude Code session (or runs /reload-plugins): Claude Code keeps serving the skill text the session
   started with, and `status` says so (`Skill <v> is running and <v> is installed`). On no, retire the team after its
   PR merges. A plain respawn of a dead agent does not ask.

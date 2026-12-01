@@ -1011,8 +1011,12 @@ version_gt() {
     exit 1 }'
 }
 # version_ok: the installed version the user said yes to switching to (registry.sh pref version_ok <version>, which
-# the Orchestrator records once, when the user answers tick's stale_version). Empty when there was no yes.
-version_ok() { "$FLEET_SCRIPTS/registry.sh" pref version_ok 2>/dev/null || true; }
+# the Orchestrator records once, when the user answers tick's stale_version). Empty when there was no yes. The value
+# `auto` is a standing yes: it answers as the installed version, so every new install switches with no question.
+version_ok() {
+  local v; v="$("$FLEET_SCRIPTS/registry.sh" pref version_ok 2>/dev/null || true)"
+  if [ "$v" = auto ]; then installed_version; else printf '%s\n' "$v"; fi
+}
 # version_switch_check <rows JSON array> <who>: a restart starts each agent on the newest installed plugin, so when
 # that is newer than a row's plugin_version the restart would switch versions, which waits for the user's go (tick
 # asks with stale_version). Exit 5, naming both versions, unless the go for that installed version is recorded
@@ -1629,7 +1633,7 @@ notices_show() {
           or ($t != "" and ($x.issue // "") != "" and ([$g[] | .issue // empty] | index($x.issue)) == null)
           or (($x.esc // "") != "" and ($open | index($x.esc)) == null)
           or ($x.type == "pr_ready" and ($x.url // "") != "" and ($holds | has($x.url)))
-          or ($x.type == "stale_version" and ($x.to // "") != "" and $ok == $x.to)
+          or ($x.type == "stale_version" and ($x.to // "") != "" and ($ok == $x.to or $ok == "auto"))
           or (($x.type == "failed" or $x.type == "brief_failed") and ([$rows[] | select(.name == $x.name and .status == "Failed")] | length) == 0);
       def newer($x; $y): ($x.type == "slot_free" and $y.type == "slot_free") or ($y.url == $x.url and ($x.url // "") != "" and (
         (($x.type == "pr_ready") and ($y.type == "pr_conflicting" or $y.type == "pr_merged"
