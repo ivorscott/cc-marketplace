@@ -138,7 +138,7 @@ commands_morning() { # the morning report
   "$REG" note mo1/lead deferred "an item filed weeks ago → not filed" >/dev/null; "$REG" note mo1/lead deferred-filed "DEV-70 an item filed weeks ago" >/dev/null
   jq '(.agents["mo1/lead"].notes[] | select(.kind == "deferred")).at = "2026-10-01T09:00:00Z"' "$FLEET_STATE_DIR/fleet.json" >"$QD/f.json" && mv "$QD/f.json" "$FLEET_STATE_DIR/fleet.json"
   "$REG" note mo1/lead deferred "an item deferred overnight → not filed" >/dev/null; "$REG" note mo1/lead deferred-filed "DEV-71 an item deferred overnight" >/dev/null
-  "$REG" note mo1/lead decision "Which store should the export use, given the long question? → chose postgres over sqlite" >/dev/null; "$REG" note mo1/lead picked "Todo by priority; DEV-81 first" >/dev/null
+  "$REG" note mo1/lead decision "Which store should the export use, given the long question? → chose postgres over sqlite" >/dev/null; "$REG" note mo1/lead decision "builder started from fresh main" >/dev/null; "$REG" note mo1/lead picked "Todo by priority; DEV-81 first" >/dev/null
   qpr app-api 85 fleet/dev-85 main 2026-10-23T20:00:00Z '["a.go"]' x CONFLICTING; qteam mo3 app-api 85 DEV-85 aaaaaaa85 >/dev/null
   { printf '{"at":"2026-10-22T09:00:00Z","type":"boot","team":"old","issue":"DEV-80"}\n'
     printf '{"at":"2026-10-23T10:00:00Z","type":"boot","team":"mo0","issue":"DEV-79","detail":"template build"}\n'
