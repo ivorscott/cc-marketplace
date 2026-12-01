@@ -195,7 +195,8 @@ question box (AskUserQuestion): the wakes queue behind it. Ask in plain text and
 - `stale_version`: a decision for the user (a newer plugin is installed). Relay it and wait. On yes, record it once
   for that version, `$F/registry.sh pref version_ok <installed version>`: every team then switches at its next
   `next`, and tick stops asking. Then tell the user to restart this Claude Code session (or run /reload-plugins), so
-  you follow the new version's skill too. On no, retire the team after its PR merges. Without that yes, `next` and
+  you follow the new version's skill too. On no, retire the team after its PR merges. When the user wants every new
+  version switched without being asked, record `$F/registry.sh pref version_ok auto` once: tick then never asks. Without that yes, `next` and
   `respawn --restart` refuse with exit 5; never record it on your own.
 - `dead`: tick respawned the agent, or filed a P1 escalation after a second death inside the window.
 - `failed`: a row turned Failed (a restart or a brief that did not arrive); look at it.

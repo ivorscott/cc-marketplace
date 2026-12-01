@@ -45,7 +45,7 @@ restarted, compacted or replaced agent picks up from the row, not from memory.
 | `updated_at`, `synced_at` | change tracking for the sink |
 
 Beside the rows, the top-level `prefs` object keeps the user's fleet-wide choices, written and read with
-`registry.sh pref <key> [value]` (the Orchestrator's only): `version_ok` (the installed plugin version the user said yes to switching to: tick asks no `stale_version` and `next`
+`registry.sh pref <key> [value]` (the Orchestrator's only): `version_ok` (the installed plugin version the user said yes to switching to, or `auto` for a standing yes to every version: tick asks no `stale_version` and `next`
 and `respawn --restart` switch teams while it equals the version installed; a newer install asks again).
 
 ## Escalation inbox
