@@ -65,15 +65,15 @@ only you can answer, and `Merge in this order:` lists every ready PR in the orde
 **1. Read status.** `/fleet status`, or wait: the loop wakes the Orchestrator, and it shows you the table when
 something changed for you.
 
-**2. Merge what is ready.** The merge queue says the order and why:
+**2. Merge what is ready.** The merge queue says the order:
 
 ```
 Merge in this order:
 
-| # | PR | Issue | Machine | Why this order | After merge |
-|---|---|---|---|---|---|
-| 1 | https://github.com/acme/app-api/pull/12 | DEV-12 | test | app-web #5 uses its contract | — |
-| 2 | https://github.com/acme/app-web/pull/5 | DEV-5 | test | needs app-api #12 | — |
+| # | PR | Issue | Machine | After merge |
+|---|---|---|---|---|
+| 1 | https://github.com/acme/app-api/pull/12 | DEV-12 | test | — |
+| 2 | https://github.com/acme/app-web/pull/5 | DEV-5 | test | — |
 
 Not ready: https://github.com/acme/app-api/pull/13 ✗ no sign-off
 ```

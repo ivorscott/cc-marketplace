@@ -68,9 +68,9 @@ is no heading per machine.
 ```
 Merge in this order:
 
-| # | PR | Issue | Machine | Why this order | After merge |
-|---|---|---|---|---|---|
-| 1 | <PR url> | [DEV-1](url) <title> | <machine> | <why> | <after merge> |
+| # | PR | Issue | Machine | After merge |
+|---|---|---|---|---|
+| 1 | <PR url> | [DEV-1](url) <title> | <machine> | <after merge> |
 
 Not ready: <PR url> ✗ <what is missing> · ✗ <what else is missing>
 
@@ -80,11 +80,10 @@ Linear order unknown (no key).
 Built by `scripts/queue.sh` from GitHub (one `gh pr list` per repo) and the registry, printed only when a PR is open;
 `status` reuses the one tick built in the last minute while no row's PR or sign-off changed. A PR whose head branch a
 local team pushed is ours even when no row names it yet. Ready means the tester's signed SHA is the head, CI is green,
-the PR is mergeable, not a draft and not held (a line that starts with `Do not merge` or `Hold:`). Why this order
-is the first rule that decides: a dependency (`blocks DEV-x`, `Part of DEV-x, slice n`, `base of #N`, `<repo> #N uses
+the PR is mergeable, not a draft and not held (a line that starts with `Do not merge` or `Hold:`). The order follows
+the first rule that decides: a dependency (`blocks DEV-x`, `Part of DEV-x, slice n`, `base of #N`, `<repo> #N uses
 its contract`, `<repo> #N merges after it` for a `Merge after #N` line; the dependent says `needs <repo> #N`), then `fewest rebases` (shared files or migration numbers), then
-`oldest first`; a ready PR whose files a not-ready PR also changes adds `; touches the same files as <repo> #N (not
-ready yet)`. One queue for every machine: another machine's PR is ready here when that machine's published summary says
+`oldest first`. One queue for every machine: another machine's PR is ready here when that machine's published summary says
 so and is not older than `lease_hours`, and its Machine says whose it is. After merge is `rebase after #N`, `renumber migration after #N` or `—`. With nothing ready the first
 line is `Merge in this order: none ready.` Not ready gives each missing check its own `✗`: `no sign-off`, `signed <sha7> ≠ head`,
 `CI pending`, `CI red`, `no CI checks`, `conflicting`, `mergeable unknown`, `draft`, `held`, `waits for <repo> #N`,
