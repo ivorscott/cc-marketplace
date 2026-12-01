@@ -869,7 +869,7 @@ Slowest to ready: [DEV-1](url) <title>, 6 h 47 min over 2 rounds.
 
 - [DEV-1](url): <the option taken, cut at 160 characters>
 
-Reply on the issue to overrule one; `fleet decide <team> <id> --show` has the question.
+The question and the answer are in a comment on each issue; reply there to overrule one.
 
 ## In flight
 

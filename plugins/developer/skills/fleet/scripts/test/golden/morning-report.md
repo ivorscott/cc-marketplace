@@ -30,7 +30,7 @@
 
 - [DEV-81](https://linear.app/acme/issue/DEV-81): chose postgres over sqlite
 
-Reply on the issue to overrule one; `fleet decide <team> <id> --show` has the question.
+The question and the answer are in a comment on each issue; reply there to overrule one.
 
 ## In flight
 
