@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deferred items become issues: what a team's PR leaves for the owner (copy to review, an open question, a later fix) is
 # filed as a Linear issue linked to the PR, never left only in a PR body, and recorded on the team's lead
-# (registry.sh note <team>/lead deferred ...), which is where the morning report's "Needs your eyes" reads it.
+# (registry.sh note <team>/lead deferred ...), which is where the morning report's "Needs you" reads it.
 #
 #   defer.sh <team> [--pr URL]          read the PR body and file each item not filed yet
 #   defer.sh <team> --item TEXT [--pr URL] [--from ISSUE]   file one item the Orchestrator found elsewhere (a review comment, a

@@ -4,12 +4,12 @@
 #   metrics.sh [--since 7d] [--json]
 #   metrics.sh --morning [--since 12h]
 #
-# --morning prints the morning report of overnight mode instead (tick writes it to reports/fleet-morning-<date>.md):
-# sections in a fixed order (Merged, Needs your eyes, Failures, Proposed lessons and What is next only when they have lines), one line per entry and "none" for an empty one (references/output.md): Ready to
-# merge (the merge queue as it is now), Decisions taken (the leads' decision notes), UNVERIFIED (lines of the done
-# summaries), Takeovers (claims taken from us, lapsed claims released; a repeated event reads as one line with the time it
-# was first seen), Branches deleted (only when there are some), Boots (with the search that picked each issue)
-# and Merge-order conflicts (pr_conflicting events, and PRs that conflict now).
+# --morning prints the morning report of overnight mode instead (tick writes it to reports/fleet-morning-<date>.md). It
+# answers "what needs me?" (references/output.md): Needs you first (the PRs ready to merge, what was parked for the
+# owner, deferred and Verify items, failures, merge-order conflicts; "Nothing needs you." when empty), then one line of
+# counts (merged, teams booted, decisions taken), then Decisions taken (each choice, not its question), Unverified (only
+# for teams still running) and Takeovers (a repeated event reads as one line with the time it was first seen), each only
+# when it has lines, and last Next: the one thing to do first.
 #
 # --since takes Nd (days), Nh (hours) or Nm (minutes); default 7d. One row per PR seen in the window:
 #   ready_minutes   from the team's last `boot`/`next` before the PR's first `pr_ready` to that event
@@ -56,20 +56,11 @@ if $morning; then
   q="$("$FLEET_SCRIPTS/queue.sh" 2>/dev/null)" || q='{"ready":[],"not_ready":[],"on_hold":[],"notes":[]}'
   printf '# Morning report %s\n' "$(local_time "$now_epoch" %Y-%m-%d)"
   opt_section() { [ -z "${2:-}" ] || section "$1" "$2"; } # a section that only appears when it has lines (the report stays short)
-  opt_section "Merged" "$(jq -r "$RENDER_DEFS"'.[] | select(.type == "pr_merged") | "- \(pr_cell(.pr))\(if (.team // "") != "" then " (" + .team + ")" else "" end)"' <<<"$events")"
-  section "Ready to merge" "$(render_queue "$(jq -c '.on_hold = []' <<<"$q")")"
-  opt_section "On hold" "$(jq -r '(.on_hold // [])[] | "- \(.pr)\(if (.note // "") != "" then ": " + (.note | gsub("\n"; " ")) else "" end)"' <<<"$q")"
-  section "Decisions taken" "$(jq -r --arg c "$cutoff" "$RENDER_DEFS"'.[] | .name as $n | (.notes // [])[]
-    | select(.kind == "decision" and (.at // "") >= $c) | "- \($n | md): \(.message | md)"' <<<"$rows")"
-  section "UNVERIFIED" "$(jq -r --arg c "$cutoff" "$RENDER_DEFS"'.[] | select((.updated_at // "") >= $c) | .name as $n
-    | (.summary // "") | split("\n")[] | split("; ")[] | select(test("UNVERIFIED")) | "- \($n | md): \(. | md)"' <<<"$rows")"
-  # Needs your eyes: what teams left for the owner (each filed as an issue by defer.sh), every Verify item with what to
-  # check, and what was parked because it is the human's (merging, production, infrastructure, secrets, branch protection).
   verify="$("$FLEET_SCRIPTS/linear.sh" verify-list 2>/dev/null)" || verify='[]'
   printf '%s' "$verify" | jq -e 'type == "array"' >/dev/null 2>&1 || verify='[]'
   # A deferred item still `not filed` is reconciled first: a deferred-filed note of the lead (`registry.sh note <lead>
   # deferred-filed <ISSUE> [item text]`, with no text it covers the lead's unfiled items) or, with a Linear key, an issue
-  # whose title or description holds the item's text, turns it into one "- filed: ISSUE" line.
+  # whose title or description holds the item's text, turns it into one "- follow-up filed: ISSUE (item)" line.
   deferred=""
   while IFS=$'\t' read -r dkind dn dtext dmsg; do
     [ -n "$dkind" ] || continue
@@ -78,24 +69,11 @@ if $morning; then
         | (.message | split(" ")) as $w | select(($w | length) == 1 or (.message | contains($k)))
         | $w[0]] | last // ""' <<<"$rows")"
       if [ -z "$di" ] && "$FLEET_SCRIPTS/linear.sh" has-key >/dev/null 2>&1; then di="$("$FLEET_SCRIPTS/linear.sh" find-text "${dtext:0:80}" 2>/dev/null)" || di=""; fi
-      if [ -n "$di" ]; then deferred+="- filed: $di"$'\n'; else deferred+="- deferred ($dn): $dmsg"$'\n'; fi
+      if [ -n "$di" ]; then dshort="${dtext:0:100}"; [ "${#dtext}" -le 100 ] || dshort="${dshort% *} …"; deferred+="- follow-up filed: $di ($dshort)"$'\n'; else deferred+="- deferred ($dn): $dmsg"$'\n'; fi
     else deferred+="- deferred ($dn): $dmsg"$'\n'; fi
   done < <(jq -r --arg c "$cutoff" '.[] | .name as $n | [(.notes // [])[] | select(.kind == "deferred")] | group_by(.message | split(" → ")[0])[] | last
       | select(.at >= $c or (.message | contains("not filed")))
       | [(if (.message | contains("→ not filed")) then "open" else "shown" end), $n, (.message | split(" → ")[0]), .message] | @tsv' <<<"$rows")
-  opt_section "Needs your eyes" "$( {
-    printf '%s' "$deferred" | awk '!seen[$0]++'
-    jq -r --arg c "$cutoff" "$ESC_DEFS"'.[] | . as $row | .name as $n | (.notes // [])[] | select(.kind == "parked" and .at >= $c)
-      | (.message | capture("^\\[esc (?<id>[^\\]]+)\\] (?<m>.*)$")? // {id: "", m: .}) as $p
-      | select($p.id == "" or ([$row | escs[] | select(.id == $p.id and .resolved_at != null and ((.resolution // "") | startswith("parked for the human:") | not))] | length) == 0)
-      | "- parked for you (\($n)): \($p.m)"' <<<"$rows"
-    "$FLEET_SCRIPTS/registry.sh" escalations --open --parked 2>/dev/null | jq -r "$RENDER_DEFS"'.[] | "- parked for you (\(.name | md) \(.id)): \(.message | md) Recommended: \((.options // [])[0] // "none" | md). Answer: fleet decide \(.name | md) \(.id) --answer \"...\""' || true
-    jq -r '.[] | "- Verify \(.issue) (\(.age_days) days old): check \(.check)\(if .expiry == "ask" then ". Still worth checking? With no answer by the next report it moves to Done" elif .expiry == "close" then ". No answer since the last report: moved to Done with a comment" else "" end)"' <<<"$verify"
-  } )"
-  opt_section "Failures" "$(jq -r '.[] | select(.type == "failed" or .type == "dead") | "- \(.name // .team): \(.type)\(if (.detail // "") != "" then " (" + .detail + ")" else "" end)"' <<<"$events" | sort -u)"
-  opt_section "Proposed lessons" "$(jq -r --arg c "$cutoff" '[.[] | select(.tier != "Orchestrator" and .status == "Retired" and (.outcome // "") != "" and (.updated_at // "") >= $c)]
-    | group_by(.team)[] | "- \(.[0].team) (\([.[].outcome] | unique | join("/"))): " + (sort_by(if .tier == "Lead" then 0 else 1 end) | map((.name | split("/")[1:] | join("/")) + ": "
-      + (if (.lessons // "") == "" then "lesson due" else (.lessons | gsub("[\r\n\t]+"; " ")) end)) | join("; "))' <<<"$rows")"
   # Takeovers: one line per (issue, holder) for a takeover or a release, per (issue, team) for a lost claim, with the time it
   # was first seen; the same event repeated (an older event log can hold a hundred of them) reads as one line.
   tk=""
@@ -110,17 +88,44 @@ if $morning; then
              elif .type == "claim_lost" then "\(.issue // "?"): this machine'"'"'s claim was released by another machine (\(.team // "?"))"
              else "\(.issue // "?"): released from \($h) (heartbeat lapsed, no open PR)" end)}]
     | unique_by(.k) | sort_by(.at) | .[] | [(.at | tostring), .t] | @tsv' <<<"$events")
-  section "Takeovers" "${tk%$'\n'}"
-  # Branches deleted: the stale remote branches the daily sweep and retire deleted (branches_deleted events).
-  opt_section "Branches deleted" "$(jq -r '.[] | select(.type == "branches_deleted") | "- \(.name // "?"): \(.detail // "?")"' <<<"$events")"
-  section "Boots" "$(jq -r --slurpfile rows <(printf '%s' "$rows") '$rows[0] as $rows | .[] | select(.type == "boot") | .team as $t
-    | ([$rows[] | select(.name == ($t + "/lead")) | (.notes // [])[] | select(.kind == "picked") | .message] | last) as $why
-    | "- \($t)\(if (.issue // "") != "" then " on " + .issue else "" end): \($why // "named by the user")"' <<<"$events")"
-  section "Merge-order conflicts" "$( { jq -r "$RENDER_DEFS"'.[] | select(.type == "pr_conflicting")
+  # Needs you: only what waits on the owner. The merge queue shows only its ready PRs (a PR not ready waits on its team).
+  ready=""; [ "$(jq '.ready | length' <<<"$q")" = 0 ] || ready="$(render_queue "$(jq -c '.not_ready = [] | .on_hold = [] | .notes = []' <<<"$q")")"
+  lines="$( {
+    printf '%s' "$deferred" | awk '!seen[$0]++'
+    jq -r --arg c "$cutoff" "$ESC_DEFS"'.[] | . as $row | .name as $n | (.notes // [])[] | select(.kind == "parked" and .at >= $c)
+      | (.message | capture("^\\[esc (?<id>[^\\]]+)\\] (?<m>.*)$")? // {id: "", m: .}) as $p
+      | select($p.id == "" or ([$row | escs[] | select(.id == $p.id and .resolved_at != null and ((.resolution // "") | startswith("parked for the human:") | not))] | length) == 0)
+      | "- parked for you (\($n)): \($p.m)"' <<<"$rows"
+    "$FLEET_SCRIPTS/registry.sh" escalations --open --parked 2>/dev/null | jq -r "$RENDER_DEFS"'.[] | "- parked for you (\(.name | md) \(.id)): \(.message | md) Recommended: \((.options // [])[0] // "none" | md). Answer: fleet decide \(.name | md) \(.id) --answer \"...\""' || true
+    jq -r '.[] | "- Verify \(.issue) (\(.age_days) days old): check \(.check)\(if .expiry == "ask" then ". Still worth checking? With no answer by the next report it moves to Done" elif .expiry == "close" then ". No answer since the last report: moved to Done with a comment" else "" end)"' <<<"$verify"
+    jq -r '.[] | select(.type == "failed" or .type == "dead") | "- failed: \(.name // .team): \(.type)\(if (.detail // "") != "" then " (" + .detail + ")" else "" end)"' <<<"$events" | sort -u
+    { jq -r "$RENDER_DEFS"'.[] | select(.type == "pr_conflicting")
       | ((.detail // "") | sub("^after "; "") | split(", ") | map(select(test("^https?://\\S+/[0-9]+$")) | pr_cell(.)) | join(", ")) as $after
       | "- \(pr_cell(.pr)): conflicts \(if $after == "" then "with main" else "after " + $after end)"' <<<"$events"
-    jq -r '.not_ready[] | select((.missing | index("conflicting")) != null) | "- \(.pr): conflicting now"' <<<"$q"; } )"
-  opt_section "What is next" "$("$FLEET_SCRIPTS/linear.sh" candidates 2>/dev/null | jq -r 'if type == "array" and length > 0 then "- next to pick: " + (.[:5] | join(", ")) else empty end' 2>/dev/null || true)"
+    jq -r '.not_ready[] | select((.missing | index("conflicting")) != null) | "- \(.pr): conflicting now"' <<<"$q"; } | awk '!seen[$0]++'
+  } )"
+  needs="$ready"; [ -z "$lines" ] || needs="${needs:+$needs$'\n\n'}$lines"
+  section "Needs you" "${needs:-Nothing needs you.}"
+  # One line of counts instead of the lists: the merges are the owner's own, the boots and lessons are the loop's.
+  merged="$(jq '[.[] | select(.type == "pr_merged") | .pr] | unique | length' <<<"$events")"
+  booted="$(jq '[.[] | select(.type == "boot")] | length' <<<"$events")"
+  decided="$(jq --arg c "$cutoff" '[.[] | (.notes // [])[] | select(.kind == "decision" and (.at // "") >= $c)] | length' <<<"$rows")"
+  section "Since the last report" "Merged: $merged · Teams booted: $booted · Decisions taken: $decided"
+  opt_section "Decisions taken" "$(jq -r --arg c "$cutoff" "$RENDER_DEFS"'.[] | .name as $n | (.notes // [])[]
+    | select(.kind == "decision" and (.at // "") >= $c) | "- \($n | md): \(.message | split(" → ") | last | md)"' <<<"$rows")"
+  opt_section "Unverified" "$(jq -r --arg c "$cutoff" "$RENDER_DEFS"'.[] | select((.updated_at // "") >= $c and (.status // "") != "Retired") | .name as $n
+    | (.summary // "") | split("\n")[] | split("; ")[] | select(test("UNVERIFIED")) | "- \($n | md): \(sub("^UNVERIFIED:? *"; "") | md)"' <<<"$rows")"
+  opt_section "Takeovers" "${tk%$'\n'}"
+  # Next: the one thing to do first, the last line of the report.
+  cands="$("$FLEET_SCRIPTS/linear.sh" candidates 2>/dev/null | jq -r 'if type == "array" then .[:5] | join(", ") else empty end' 2>/dev/null || true)"
+  if [ -n "$ready" ]; then nxt="Merge $(jq -r '.ready[0].pr' <<<"$q") first."
+  elif grep -q '^- parked for you' <<<"$lines"; then nxt="Answer the parked question above."
+  elif grep -q '^- Verify' <<<"$lines"; then nxt="Check the Verify items above."
+  elif grep -q '^- follow-up filed\|^- deferred' <<<"$lines"; then nxt="Queue or close the follow-ups above."
+  elif [ -n "$lines" ]; then nxt="Look at the items above."
+  elif [ -n "$cands" ]; then nxt="Nothing. The fleet picks next: $cands."
+  else nxt="Queue work: nothing is left to pick (move issues to Todo)."; fi
+  section "Next" "$nxt"
   exit 0
 fi
 
