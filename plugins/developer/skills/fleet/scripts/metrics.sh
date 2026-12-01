@@ -9,7 +9,7 @@
 # owner, deferred and Verify items, failures, merge-order conflicts; "Nothing needs you." when empty), then one line of
 # counts (merged, teams booted, decisions taken), then Decisions taken (each choice, not its question), Unverified (only
 # for teams still running) and Takeovers (a repeated event reads as one line with the time it was first seen), each only
-# when it has lines, and last Next: the one thing to do first.
+# when it has lines.
 #
 # --since takes Nd (days), Nh (hours) or Nm (minutes); default 7d. One row per PR seen in the window:
 #   ready_minutes   from the team's last `boot`/`next` before the PR's first `pr_ready` to that event
@@ -60,20 +60,23 @@ if $morning; then
   printf '%s' "$verify" | jq -e 'type == "array"' >/dev/null 2>&1 || verify='[]'
   # A deferred item still `not filed` is reconciled first: a deferred-filed note of the lead (`registry.sh note <lead>
   # deferred-filed <ISSUE> [item text]`, with no text it covers the lead's unfiled items) or, with a Linear key, an issue
-  # whose title or description holds the item's text, turns it into one "- follow-up filed: ISSUE (item)" line.
+  # whose title or description holds the item's text, turns it into one "- follow-up filed: ISSUE (item)" line, in the
+  # first report after the item was deferred only.
   deferred=""
-  while IFS=$'\t' read -r dkind dn dtext dmsg; do
+  while IFS=$'\t' read -r dkind dn dat dtext dmsg; do
     [ -n "$dkind" ] || continue
     if [ "$dkind" = open ]; then
       di="$(jq -r --arg n "$dn" --arg k "${dtext:0:80}" '[.[] | select(.name == $n) | (.notes // [])[] | select(.kind == "deferred-filed")
         | (.message | split(" ")) as $w | select(($w | length) == 1 or (.message | contains($k)))
         | $w[0]] | last // ""' <<<"$rows")"
       if [ -z "$di" ] && "$FLEET_SCRIPTS/linear.sh" has-key >/dev/null 2>&1; then di="$("$FLEET_SCRIPTS/linear.sh" find-text "${dtext:0:80}" 2>/dev/null)" || di=""; fi
-      if [ -n "$di" ]; then dshort="${dtext:0:100}"; [ "${#dtext}" -le 100 ] || dshort="${dshort% *} …"; deferred+="- follow-up filed: $di ($dshort)"$'\n'; else deferred+="- deferred ($dn): $dmsg"$'\n'; fi
+      # Once filed, an item is the owner's only in the report after it was deferred; an older one is in the tracker already.
+      if [ -n "$di" ] && [[ "$dat" < "$cutoff" ]]; then continue
+      elif [ -n "$di" ]; then dshort="${dtext:0:100}"; [ "${#dtext}" -le 100 ] || dshort="${dshort% *} …"; deferred+="- follow-up filed: $di ($dshort)"$'\n'; else deferred+="- deferred ($dn): $dmsg"$'\n'; fi
     else deferred+="- deferred ($dn): $dmsg"$'\n'; fi
   done < <(jq -r --arg c "$cutoff" '.[] | .name as $n | [(.notes // [])[] | select(.kind == "deferred")] | group_by(.message | split(" → ")[0])[] | last
       | select(.at >= $c or (.message | contains("not filed")))
-      | [(if (.message | contains("→ not filed")) then "open" else "shown" end), $n, (.message | split(" → ")[0]), .message] | @tsv' <<<"$rows")
+      | [(if (.message | contains("→ not filed")) then "open" else "shown" end), $n, .at, (.message | split(" → ")[0]), .message] | @tsv' <<<"$rows")
   # Takeovers: one line per (issue, holder) for a takeover or a release, per (issue, team) for a lost claim, with the time it
   # was first seen; the same event repeated (an older event log can hold a hundred of them) reads as one line.
   tk=""
@@ -116,16 +119,6 @@ if $morning; then
   opt_section "Unverified" "$(jq -r --arg c "$cutoff" "$RENDER_DEFS"'.[] | select((.updated_at // "") >= $c and (.status // "") != "Retired") | .name as $n
     | (.summary // "") | split("\n")[] | split("; ")[] | select(test("UNVERIFIED")) | "- \($n | md): \(sub("^UNVERIFIED:? *"; "") | md)"' <<<"$rows")"
   opt_section "Takeovers" "${tk%$'\n'}"
-  # Next: the one thing to do first, the last line of the report.
-  cands="$("$FLEET_SCRIPTS/linear.sh" candidates 2>/dev/null | jq -r 'if type == "array" then .[:5] | join(", ") else empty end' 2>/dev/null || true)"
-  if [ -n "$ready" ]; then nxt="Merge $(jq -r '.ready[0].pr' <<<"$q") first."
-  elif grep -q '^- parked for you' <<<"$lines"; then nxt="Answer the parked question above."
-  elif grep -q '^- Verify' <<<"$lines"; then nxt="Check the Verify items above."
-  elif grep -q '^- follow-up filed\|^- deferred' <<<"$lines"; then nxt="Queue or close the follow-ups above."
-  elif [ -n "$lines" ]; then nxt="Look at the items above."
-  elif [ -n "$cands" ]; then nxt="Nothing. The fleet picks next: $cands."
-  else nxt="Queue work: nothing is left to pick (move issues to Todo)."; fi
-  section "Next" "$nxt"
   exit 0
 fi
 

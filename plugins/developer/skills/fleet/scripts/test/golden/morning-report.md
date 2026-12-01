@@ -2,6 +2,7 @@
 
 ## Needs you
 
+- follow-up filed: DEV-71 (an item deferred overnight)
 - https://github.com/acme/app-api/pull/86: conflicts after https://github.com/acme/app-api/pull/50
 - https://github.com/acme/app-api/pull/85: conflicting now
 
@@ -21,7 +22,3 @@ Merged: 1 · Teams booted: 2 · Decisions taken: 1
 
 - DEV-83: taken over by fleet:other (first seen 03:00)
 - DEV-84: released from fleet:pr (heartbeat lapsed, no open PR) (first seen 04:00)
-
-## Next
-
-Look at the items above.

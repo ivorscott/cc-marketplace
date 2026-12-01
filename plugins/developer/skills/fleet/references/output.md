@@ -833,7 +833,7 @@ The decision form of the escalation, with its options.
 
 <the merge queue's ready PRs, when there are any>
 
-- follow-up filed: <ISSUE> (<item, cut at 100 characters>)
+- follow-up filed: <ISSUE> (<item, cut at 100 characters>), in the first report after it was deferred
 - deferred (<team/lead>): <item> → not filed
 - parked for you (<team/lead> <id>): <full question> Recommended: <option>. Answer: fleet decide <team/lead> <id> --answer "..."
 - Verify <ISSUE> (<n> days old): check <what>. Still worth checking? With no answer by the next report it moves to Done
@@ -858,12 +858,9 @@ Merged: <n> · Teams booted: <n> · Decisions taken: <n>
 - DEV-1: taken over by <machine> (first seen 03:12)
 - DEV-2: released from <machine> (heartbeat lapsed, no open PR) (first seen 04:00)
 
-## Next
-
-<one line: Merge <PR url> first. · Answer the parked question above. · Check the Verify items above. · Queue or close the follow-ups above. · Look at the items above. · Nothing. The fleet picks next: DEV-1, DEV-2. · Queue work: nothing is left to pick (move issues to Todo).>
 ```
 
-Needs you, Since the last report and Next always appear; Needs you reads `Nothing needs you.` when it is empty. The
+Needs you and Since the last report always appear; Needs you reads `Nothing needs you.` when it is empty. The
 other sections appear only when they have lines. Needs you lists only what waits on the owner: a PR that is not ready
 waits on its team, so the queue shows only ready PRs. The merges, boots, deleted branches and lessons are counted or left
 out: the merges are the owner's own, the rest is the loop's record (`fleet status <team>`, `fleet decide --show`).
