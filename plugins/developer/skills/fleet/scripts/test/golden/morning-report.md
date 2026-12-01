@@ -1,27 +1,42 @@
 # Morning report 2026-10-24
 
+**1 pull request merged since the last report. 3 things need you. 2 teams running, 5 queued.**
+
 ## Needs you
 
+- follow-up filed: DEV-71 (an item deferred overnight)
 - https://github.com/acme/app-api/pull/86: conflicts after https://github.com/acme/app-api/pull/50
 - https://github.com/acme/app-api/pull/85: conflicting now
 
-## Since the last report
+## Shipped
 
-Merged: 1 · Teams booted: 2 · Decisions taken: 1
+1 merged: app-api 1
 
-## Decisions taken
+- [DEV-79](https://linear.app/acme/issue/DEV-79) Import a repo: https://github.com/acme/app-api/pull/80 (ready in 1 h 10 min, 2 rounds)
 
-- mo1/lead: chose postgres over sqlite
+## How it went
+
+| | This report | The period before |
+| --- | --- | --- |
+| Pull requests merged | 1 | 0 |
+| Boot to ready, median | 1 h 10 min | - |
+| Needed a second round | 1 | 0 |
+| Teams booted | 2 | 1 |
+| Stalls | 0 | 0 |
+| Agents that died | 0 | 0 |
+| Decisions taken for you | 1 | 0 |
+
+## Decisions taken for you
+
+- [DEV-81](https://linear.app/acme/issue/DEV-81): chose postgres over sqlite
+
+Reply on the issue to overrule one; `fleet decide <team> <id> --show` has the question.
+
+## In flight
+
+- [DEV-81](https://linear.app/acme/issue/DEV-81) Export the report: Working
+- mo2: Working
 
 ## Unverified
 
 - mo1/builder: the cluster smoke run
-
-## Takeovers
-
-- DEV-83: taken over by fleet:other (first seen 03:00)
-- DEV-84: released from fleet:pr (heartbeat lapsed, no open PR) (first seen 04:00)
-
-## Next
-
-Look at the items above.

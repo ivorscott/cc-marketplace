@@ -94,8 +94,9 @@ question closes.
 Answered dc-a/lead <id>: keep it
 ```
 
-**Every morning** at `report_at` the loop writes a report of what merged, what is ready, the decisions taken and what
-started, and the Orchestrator shows it to you.
+**Every morning** at `report_at` the loop writes a report and the Orchestrator shows it to you: one sentence
+first, then what needs you, what shipped, how the work went against the period before, the decisions taken for you and what
+is in flight.
 
 ## Commands
 

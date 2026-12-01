@@ -131,11 +131,19 @@ commands_morning() { # the morning report
   "$REG" add "$(jq -cn --arg c "$QD/ocwd" '{name: "orchestrator", team: "orchestrator", tier: "Orchestrator", status: "Working", herdr_ref: "om", pane: "pom", cwd: $c}')" >/dev/null
   local t
   for t in mo1 mo2; do "$REG" add "$(jq -cn --arg t "$t" '{name: ($t + "/lead"), team: $t, tier: "Lead", status: "Working", herdr_ref: ($t + "-l"), pane: ("p" + $t)}')" >/dev/null; done
+  "$REG" set mo1/lead issue=DEV-81 issue_url=https://linear.app/acme/issue/DEV-81 issue_title="Export the report" >/dev/null
+  "$REG" add '{"name":"mo0/lead","team":"mo0","tier":"Lead","status":"Retired","outcome":"Shipped","herdr_ref":"mo0-l","pane":"pm0l","issue":"DEV-79","issue_url":"https://linear.app/acme/issue/DEV-79","issue_title":"Import a repo"}' >/dev/null
   "$REG" add '{"name":"mo1/builder","team":"mo1","tier":"Worker","status":"Done","herdr_ref":"mo1-b","pane":"pmb","summary":"export shipped; UNVERIFIED: the cluster smoke run"}' >/dev/null
   "$REG" add '{"name":"mo0/builder","team":"mo0","tier":"Worker","status":"Retired","outcome":"Shipped","herdr_ref":"mo0-b","pane":"pm0","summary":"merged; UNVERIFIED: a retired team is not listed"}' >/dev/null
+  "$REG" note mo1/lead deferred "an item filed weeks ago → not filed" >/dev/null; "$REG" note mo1/lead deferred-filed "DEV-70 an item filed weeks ago" >/dev/null
+  jq '(.agents["mo1/lead"].notes[] | select(.kind == "deferred")).at = "2026-10-01T09:00:00Z"' "$FLEET_STATE_DIR/fleet.json" >"$QD/f.json" && mv "$QD/f.json" "$FLEET_STATE_DIR/fleet.json"
+  "$REG" note mo1/lead deferred "an item deferred overnight → not filed" >/dev/null; "$REG" note mo1/lead deferred-filed "DEV-71 an item deferred overnight" >/dev/null
   "$REG" note mo1/lead decision "Which store should the export use, given the long question? → chose postgres over sqlite" >/dev/null; "$REG" note mo1/lead picked "Todo by priority; DEV-81 first" >/dev/null
   qpr app-api 85 fleet/dev-85 main 2026-10-23T20:00:00Z '["a.go"]' x CONFLICTING; qteam mo3 app-api 85 DEV-85 aaaaaaa85 >/dev/null
   { printf '{"at":"2026-10-22T09:00:00Z","type":"boot","team":"old","issue":"DEV-80"}\n'
+    printf '{"at":"2026-10-23T10:00:00Z","type":"boot","team":"mo0","issue":"DEV-79","detail":"template build"}\n'
+    printf '{"at":"2026-10-23T11:10:00Z","type":"pr_ready","team":"mo0","name":"mo0/builder","pr":"https://github.com/acme/app-api/pull/80","sha":"aaa1"}\n'
+    printf '{"at":"2026-10-23T12:00:00Z","type":"pr_ready","team":"mo0","name":"mo0/builder","pr":"https://github.com/acme/app-api/pull/80","sha":"bbb2"}\n'
     printf '{"at":"2026-10-24T01:00:00Z","type":"boot","team":"mo1","issue":"DEV-81","detail":"template build"}\n'
     printf '{"at":"2026-10-24T02:00:00Z","type":"boot","team":"mo2","issue":"DEV-82","detail":"template build"}\n'
     printf '{"at":"2026-10-24T03:00:00Z","type":"claim_takeover","team":"","name":"","issue":"DEV-83","detail":"holder fleet:other"}\n'
@@ -145,6 +153,10 @@ commands_morning() { # the morning report
   } >"$FLEET_STATE_DIR/events.jsonl"
   cmd_linear_ids DEV-1 DEV-2 DEV-3 DEV-4 DEV-5
   gold morning-report "$(TZ=UTC FLEET_NOW=2026-10-24T09:00:00Z FLEET_GH="$QD/gh-shim" "$SCRIPTS/metrics.sh" --morning 2>/dev/null)"
+  # the run wants more teams than run and the tracker has nothing in Todo: the report says so under Needs you
+  "$REG" set orchestrator target_teams=3 >/dev/null
+  jq '.issues |= map(.state = {id: "S1", name: "Backlog"})' "$LINEAR_DB" >"$QD/l.json" && mv "$QD/l.json" "$LINEAR_DB"
+  eq "morning: an empty queue is named under Needs you" "$(TZ=UTC FLEET_NOW=2026-10-24T09:00:00Z FLEET_GH="$QD/gh-shim" "$SCRIPTS/metrics.sh" --morning 2>/dev/null | grep -c "^- No work is queued: 2 of 3 teams running and nothing in Todo. 5 parked in Backlog, 0 blocked, 0 without a role label. Move what you want to Todo.$")" 1
   cmd_nolinear
 }
 

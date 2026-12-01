@@ -9,7 +9,7 @@
 # A question never waits for a human. For an open escalation this takes the first option (leads put their recommendation
 # first), then: tells the lead the decision (it can be overruled, and the lead says so if it is), resolves the escalation with
 # the decision as its note, records the decision on the lead (`registry.sh note ... decision`, which the morning report lists
-# under "Decisions taken") and, with Linear writes on, comments it on the team's issue ("[fleet]", so tick does not hand it
+# under "Decisions taken for you") and, with Linear writes on, comments it on the team's issue ("[fleet]", so tick does not hand it
 # back to the lead). With no options the lead is told to decide inside the issue's scope and note the choice.
 # What stays the human's is never decided here: a P0, or a question that touches merging, production, infrastructure applies,
 # secrets or branch protection. That part is parked: the lead is told to set it aside and carry on with other work, the
