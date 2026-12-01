@@ -496,7 +496,7 @@ Still parked for you: <team/lead> <id> <sev>: <full question>. Recommended: <opt
 ```
 
 `fleet decide <team> <id>` is how the Orchestrator answers an escalation under `fleet run`: the first (recommended) option is taken,
-the lead is told, the escalation resolved with it, the decision noted (the morning report lists it under Decisions taken) and
+the lead is told, the escalation resolved with it, the decision noted (the morning report lists it under Decisions taken for you) and
 commented on the issue as `[fleet] Decision taken on the owner's behalf: ... Reply on this issue to overrule it.` A P0, and a
 question about merging, production, infrastructure applies, secrets or branch protection, is parked instead: the lead is told to
 set it aside and carry on, and the escalation stays open and marked parked (`registry.sh park-esc`): retire and a team's next issue leave it, only `fleet decide --answer` closes it. One push goes out, the Orchestrator relays the `Parked ...` line, tick repeats it as `Still parked for you ...` every `parked_remind_hours` (default 6), and the morning report lists it under Needs you until it is resolved. Nothing human-only is approved.
@@ -824,10 +824,12 @@ The decision form of the escalation, with its options.
 
 ### morning report
 
-`metrics.sh --morning [--since 12h]`, written by tick once a day at the `report_at` time of the `[run]` profile to `reports/fleet-morning-<date>.md`, covering the time since the last report. It answers one question, what needs the owner:
+`metrics.sh --morning [--since 12h]`, written by tick once a day at the `report_at` time of the `[run]` profile to `reports/fleet-morning-<date>.md`, covering the time since the last report. It reads top down: the answer in one sentence, what to do, what shipped, how it went:
 
 ```
 # Morning report <YYYY-MM-DD>
+
+**<n> pull requests merged since the last report. <n> things need you. <r> of <t> teams running, <q> queued.**
 
 ## Needs you
 
@@ -840,32 +842,55 @@ The decision form of the escalation, with its options.
 - failed: <team/role>: failed
 - <PR url>: conflicts after <PR url>
 - <PR url>: conflicting now
+- No work is queued: <r> of <t> teams running and nothing in Todo. <n> parked in Backlog, <n> blocked, <n> without a role label (<up to five ids>). Move what you want to Todo.
 
-## Since the last report
+## Shipped
 
-Merged: <n> · Teams booted: <n> · Decisions taken: <n>
+<n> merged: <repo> <n> · <repo> <n>
 
-## Decisions taken
+- [DEV-1](url) <title, cut at 70 characters>: <PR url> (ready in 1 h 12 min, 2 rounds)
+- and <n> more
 
-- <team/lead>: <the option taken>
+## How it went
+
+| | This report | The period before |
+| --- | --- | --- |
+| Pull requests merged | <n> | <n> |
+| Boot to ready, median | 44 min | 33 min |
+| Needed a second round | <n> | <n> |
+| Teams booted | <n> | <n> |
+| Stalls | <n> | <n> |
+| Agents that died | <n> | <n> |
+| Decisions taken for you | <n> | <n> |
+
+Slowest to ready: [DEV-1](url) <title>, 6 h 47 min over 2 rounds.
+
+## Decisions taken for you
+
+- [DEV-1](url): <the option taken, cut at 160 characters>
+
+Reply on the issue to overrule one; `fleet decide <team> <id> --show` has the question.
+
+## In flight
+
+- [DEV-1](url) <title>: <status>, <PR url>
 
 ## Unverified
 
 - <team/role>: <what the done summary left unverified>
-
-## Takeovers
-
-- DEV-1: taken over by <machine> (first seen 03:12)
-- DEV-2: released from <machine> (heartbeat lapsed, no open PR) (first seen 04:00)
-
 ```
 
-Needs you and Since the last report always appear; Needs you reads `Nothing needs you.` when it is empty. The
-other sections appear only when they have lines. Needs you lists only what waits on the owner: a PR that is not ready
-waits on its team, so the queue shows only ready PRs. The merges, boots, deleted branches and lessons are counted or left
-out: the merges are the owner's own, the rest is the loop's record (`fleet status <team>`, `fleet decide --show`).
-Decisions taken shows the option taken, not the question. Unverified lists only teams still running, since a merged PR's
-gaps either became a follow-up issue or no longer matter. An item in Verify over 7 days is asked about once (`Still worth
+The title and the bold sentence always appear; every section appears only when it has lines, so a quiet day is the sentence
+alone. The sentence reads `Nothing merged` and `Nothing needs you.` for a zero, `<r> teams running` when the run has no
+target, and leaves `<q> queued` out without a tracker key. Needs you lists only what waits on the owner: a PR that is not
+ready waits on its team, so the queue shows only ready PRs. The `No work is queued` line appears while the run wants more
+teams than are running and the tracker has nothing bootable; it counts as one thing. Shipped lists the last ten merges,
+newest first, each with its team's issue (the team name when it has none); `ready in` is the time from the team's boot to
+the PR's first ready, and `<n> rounds` appears from the second head that was ready or signed off. How it went compares the
+window with the one of the same length before it (one column when that one is empty); `Slowest to ready` needs two timed
+merges. Decisions taken for you shows the option taken, not the question. In flight is every team not retired. Unverified
+lists only teams still running, since a merged PR's gaps either became a follow-up issue or no longer matter. Boots, deleted
+branches, claim takeovers and lessons are the loop's record and are left out (`fleet status <team>`, `fleet decide --show`). An item in Verify over 7 days is asked about once (`Still worth
 checking?`) and moved to Done with a comment at the next report.
 
 ## Disk and alerts
