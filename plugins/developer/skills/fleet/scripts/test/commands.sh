@@ -132,13 +132,15 @@ commands_morning() { # the morning report
   local t
   for t in mo1 mo2; do "$REG" add "$(jq -cn --arg t "$t" '{name: ($t + "/lead"), team: $t, tier: "Lead", status: "Working", herdr_ref: ($t + "-l"), pane: ("p" + $t)}')" >/dev/null; done
   "$REG" add '{"name":"mo1/builder","team":"mo1","tier":"Worker","status":"Done","herdr_ref":"mo1-b","pane":"pmb","summary":"export shipped; UNVERIFIED: the cluster smoke run"}' >/dev/null
-  "$REG" note mo1/lead decision "chose postgres over sqlite" >/dev/null; "$REG" note mo1/lead picked "Todo by priority; DEV-81 first" >/dev/null
+  "$REG" add '{"name":"mo0/builder","team":"mo0","tier":"Worker","status":"Retired","outcome":"Shipped","herdr_ref":"mo0-b","pane":"pm0","summary":"merged; UNVERIFIED: a retired team is not listed"}' >/dev/null
+  "$REG" note mo1/lead decision "Which store should the export use, given the long question? → chose postgres over sqlite" >/dev/null; "$REG" note mo1/lead picked "Todo by priority; DEV-81 first" >/dev/null
   qpr app-api 85 fleet/dev-85 main 2026-10-23T20:00:00Z '["a.go"]' x CONFLICTING; qteam mo3 app-api 85 DEV-85 aaaaaaa85 >/dev/null
   { printf '{"at":"2026-10-22T09:00:00Z","type":"boot","team":"old","issue":"DEV-80"}\n'
     printf '{"at":"2026-10-24T01:00:00Z","type":"boot","team":"mo1","issue":"DEV-81","detail":"template build"}\n'
     printf '{"at":"2026-10-24T02:00:00Z","type":"boot","team":"mo2","issue":"DEV-82","detail":"template build"}\n'
     printf '{"at":"2026-10-24T03:00:00Z","type":"claim_takeover","team":"","name":"","issue":"DEV-83","detail":"holder fleet:other"}\n'
     printf '{"at":"2026-10-24T04:00:00Z","type":"claim_released","team":"","name":"","issue":"DEV-84","detail":"holder fleet:pr: its heartbeat is old"}\n'
+    printf '{"at":"2026-10-24T04:30:00Z","type":"pr_merged","team":"mo0","name":"mo0/lead","pr":"https://github.com/acme/app-api/pull/80"}\n'
     printf '{"at":"2026-10-24T05:00:00Z","type":"pr_conflicting","team":"mo3","name":"mo3/lead","pr":"https://github.com/acme/app-api/pull/86","detail":"after https://github.com/acme/app-api/pull/50"}\n'
   } >"$FLEET_STATE_DIR/events.jsonl"
   cmd_linear_ids DEV-1 DEV-2 DEV-3 DEV-4 DEV-5

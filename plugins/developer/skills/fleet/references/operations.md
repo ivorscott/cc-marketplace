@@ -45,7 +45,7 @@ label's description. **No claim, lease or heartbeat comment is ever posted.**
    parked until the user moves the issue to Todo (`fleet candidates` says `parked`). Order the rest by
    priority, then by series order (its place in its "Part of" or parent sequence, then its identifier). A lapsed
    claim with no open PR is free: take it over (**Takeover**). Right after the boot, record the search with
-   `$F/registry.sh note <team>/lead picked "<search and why>"`; the morning report reads it.
+   `$F/registry.sh note <team>/lead picked "<search and why>"`; it answers a later "why this issue?".
 2. **Claim:** `$F/linear.sh claim <ISSUE>` (`--dry-run` lists what it would do). It ensures this
    machine's label (under the `fleet` group, described by `machine-id.sh description`), labels the
    issue, sets In Progress, waits `claim_settle_secs` (default 5), re-reads, and exits 1 naming the

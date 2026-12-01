@@ -102,7 +102,7 @@ machines and a fresh session read the same ones.
    acceptance default, stated in the PR body; follow-ups it names are filed (Linear, with blocked-by relations as
    needed) and stay in Backlog for the user; a split it asks for is done, and its parts go to Todo, because the user
    already queued that work. Right after the boot, record the search: `$F/registry.sh note <team>/lead
-   picked "<search and why>"` (the morning report reads it), and start your reply with the `Booting` line from its
+   picked "<search and why>"` (it answers a later "why this issue?"), and start your reply with the `Booting` line from its
    template (`references/output.md`) above boot's output. With nothing bootable, reply "Nothing bootable" from its
    template: each candidate, ranked, with what it truly cannot run on (a blocker, a live claim, a missing key), never
    a choice you can make yourself. Queueing parked work is the user's choice: the template's last line counts it.

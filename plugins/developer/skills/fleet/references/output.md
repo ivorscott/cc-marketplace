@@ -171,8 +171,8 @@ A line the Orchestrator fills itself, above boot's output, when it picked the is
 Booting [DEV-1](url): <the search and why>.
 ```
 
-The same search goes on the lead's row first, `registry.sh note <team>/lead picked "<search and why>"`, where the
-morning report reads it.
+The same search goes on the lead's row first, `registry.sh note <team>/lead picked "<search and why>"`, where it answers a
+later "why this issue?".
 
 ### nothing bootable
 
@@ -499,7 +499,7 @@ Still parked for you: <team/lead> <id> <sev>: <full question>. Recommended: <opt
 the lead is told, the escalation resolved with it, the decision noted (the morning report lists it under Decisions taken) and
 commented on the issue as `[fleet] Decision taken on the owner's behalf: ... Reply on this issue to overrule it.` A P0, and a
 question about merging, production, infrastructure applies, secrets or branch protection, is parked instead: the lead is told to
-set it aside and carry on, and the escalation stays open and marked parked (`registry.sh park-esc`): retire and a team's next issue leave it, only `fleet decide --answer` closes it. One push goes out, the Orchestrator relays the `Parked ...` line, tick repeats it as `Still parked for you ...` every `parked_remind_hours` (default 6), and the morning report lists it under Needs your eyes until it is resolved. Nothing human-only is approved.
+set it aside and carry on, and the escalation stays open and marked parked (`registry.sh park-esc`): retire and a team's next issue leave it, only `fleet decide --answer` closes it. One push goes out, the Orchestrator relays the `Parked ...` line, tick repeats it as `Still parked for you ...` every `parked_remind_hours` (default 6), and the morning report lists it under Needs you until it is resolved. Nothing human-only is approved.
 
 ### overlap
 
@@ -824,68 +824,51 @@ The decision form of the escalation, with its options.
 
 ### morning report
 
-`metrics.sh --morning [--since 12h]`, written by tick once a day at the `report_at` time of the `[run]` profile to `reports/fleet-morning-<date>.md`, covering the time since the last report:
+`metrics.sh --morning [--since 12h]`, written by tick once a day at the `report_at` time of the `[run]` profile to `reports/fleet-morning-<date>.md`, covering the time since the last report. It answers one question, what needs the owner:
 
 ```
 # Morning report <YYYY-MM-DD>
 
-## Merged
+## Needs you
 
-- <PR url> (<team>)
+<the merge queue's ready PRs, when there are any>
 
-## Ready to merge
+- follow-up filed: <ISSUE> (<item, cut at 100 characters>)
+- deferred (<team/lead>): <item> → not filed
+- parked for you (<team/lead> <id>): <full question> Recommended: <option>. Answer: fleet decide <team/lead> <id> --answer "..."
+- Verify <ISSUE> (<n> days old): check <what>. Still worth checking? With no answer by the next report it moves to Done
+- failed: <team/role>: failed
+- <PR url>: conflicts after <PR url>
+- <PR url>: conflicting now
 
-<the merge queue>
+## Since the last report
+
+Merged: <n> · Teams booted: <n> · Decisions taken: <n>
 
 ## Decisions taken
 
-- <team/role>: <the choice>
+- <team/lead>: <the option taken>
 
-## UNVERIFIED
+## Unverified
 
-- <team/role>: <the done summary's UNVERIFIED line>
-
-## Needs your eyes
-
-- deferred (<team/lead>): <item> → <ISSUE> <url>
-- parked for you (<team/lead> <id>): <full question> Recommended: <option>. Answer: fleet decide <team/lead> <id> --answer "..."
-- Verify <ISSUE> (<n> days old): check <what>. Still worth checking? With no answer by the next report it moves to Done
-
-## Failures
-
-- <team/role>: failed
-
-## Proposed lessons
-
-- <team> (<outcome>): <role>: <lesson, or "lesson due">
+- <team/role>: <what the done summary left unverified>
 
 ## Takeovers
 
 - DEV-1: taken over by <machine> (first seen 03:12)
 - DEV-2: released from <machine> (heartbeat lapsed, no open PR) (first seen 04:00)
 
-## Branches deleted
+## Next
 
-- <owner/repo>: <branch> (<why>)
-
-## Boots
-
-- <team> on DEV-1: <the search that picked it, or "named by the user">
-
-## Merge-order conflicts
-
-- <PR url>: conflicts after <PR url>
-- <PR url>: conflicting now
-
-## What is next
-
-- next to pick: DEV-1, DEV-2
+<one line: Merge <PR url> first. · Answer the parked question above. · Check the Verify items above. · Queue or close the follow-ups above. · Look at the items above. · Nothing. The fleet picks next: DEV-1, DEV-2. · Queue work: nothing is left to pick (move issues to Todo).>
 ```
 
-The sections always come in this order, one line per entry. The older ones say `none` when empty; Merged, Needs your eyes,
-Failures, Proposed lessons, Branches deleted and What is next appear only when they have lines, so the report stays short. Ready to merge is the merge
-queue as it is when the report is written. Needs your eyes is where nothing waits in a PR body: each deferred item is an issue
-(`fleet defer`), each Verify item says what to check, and an item in Verify over 7 days is asked about once (`Still worth
+Needs you, Since the last report and Next always appear; Needs you reads `Nothing needs you.` when it is empty. The
+other sections appear only when they have lines. Needs you lists only what waits on the owner: a PR that is not ready
+waits on its team, so the queue shows only ready PRs. The merges, boots, deleted branches and lessons are counted or left
+out: the merges are the owner's own, the rest is the loop's record (`fleet status <team>`, `fleet decide --show`).
+Decisions taken shows the option taken, not the question. Unverified lists only teams still running, since a merged PR's
+gaps either became a follow-up issue or no longer matter. An item in Verify over 7 days is asked about once (`Still worth
 checking?`) and moved to Done with a comment at the next report.
 
 ## Disk and alerts
