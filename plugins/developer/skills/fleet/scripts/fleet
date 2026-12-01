@@ -41,7 +41,7 @@ renamed() {
     unhold) echo "fleet hold <PR> --off" ;;
     holder) echo "fleet claim <ISSUE> --who" ;;
     takeover) echo "fleet claim <ISSUE> --take" ;;
-    escalations) echo "fleet decide (no arguments lists the open questions)" ;;
+    escalations) echo "fleet decide (no arguments lists the decisions that need you)" ;;
     resolve) echo "fleet decide <team> <id> --answer \"<answer>\"" ;;
     watch) echo "fleet run watch" ;;
     schedule) echo "fleet run schedule <install|status|uninstall>" ;;

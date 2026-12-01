@@ -49,13 +49,13 @@ registry_escalations() {
   "$REG" escalate re/lead P4 "bad" >/dev/null 2>&1; eq "escalate: an unknown severity is refused" "$?" 1
   "$REG" park-esc re/lead "$id" --note "for the owner" >/dev/null
   eq "park-esc: parked and still open" "$("$REG" escalations --open --parked | jq -r '.[0] | [.id == "'"$id"'", .parked] | join(",")')" "true,true"
-  # a long parked question: short in the table cell, in full under the table
+  # a long parked question: short in the table cell, counted under the table
   "$REG" escalate re/builder P1 "the pull request was closed without merging by the owner account two minutes after the tester signed off, was that intended?" "reopen it" >/dev/null 2>&1
   lid="$("$REG" escalations --open | jq -r '.[] | select(.name == "re/builder") | .id')"; "$REG" park-esc re/builder "$lid" >/dev/null
   "$REG" resolve re "$id" --note "use postgres" >/dev/null
   tbl="$(bash -c '. "$1/common.sh"; render_table' _ "$SCRIPTS")"
   eq "table: a parked question is cut short in the Needs you cell" "$(printf '%s\n' "$tbl" | awk -F' *\\| *' '$2 == "re" {print $7}')" "**P1** parked: the pull request was closed without merging by the owner…"
-  eq "table: the full parked question is a list under the table, with how to answer" "$(printf '%s\n' "$tbl" | grep -A2 '^- re/builder' | tr '\n' '~')" "- re/builder **P1** \`$lid\`: the pull request was closed without merging by the owner account two minutes after the tester signed off, was that intended?~  - Recommended: reopen it~  - Answer: \`fleet decide re/builder $lid --answer \"<your answer>\"\`~"
+  eq "table: a parked question is one count line under the table, never its text or a command" "$(printf '%s\n' "$tbl" | grep -c '^1 decision needs you. Say "decide".$'):$(printf '%s\n' "$tbl" | grep -cE 'Recommended|fleet decide|two minutes after')" "1:0"
   "$REG" resolve re "$lid" --note "intended" >/dev/null
   eq "resolve by team name: the escalation is closed with its note" "$("$REG" escalations | jq -r --arg i "$id" '.[] | select(.id == $i) | [(.resolved_at != null), .resolution] | join(",")')" "true,use postgres"
   eq "resolve: nothing open remains" "$("$REG" escalations --open | jq length)" 0

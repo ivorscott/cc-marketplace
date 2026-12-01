@@ -265,7 +265,7 @@ teams_decide() {
   "$REG" add '{"name":"dc-a/lead","team":"dc-a","tier":"Lead","status":"Working","herdr_ref":"dc-a-lead","pane":"p1","issue":"DEV-1"}' >/dev/null; echo working >"$AS/dc-a-lead"
   "$REG" escalate dc-a/lead P1 "which database?" "use postgres" sqlite >/dev/null 2>&1
   id="$("$REG" escalations --open | jq -r '.[0].id')"
-  eq "decide: with no arguments it lists the open question" "$("$SCRIPTS/fleet" decide | grep -c "^| $id | ")" 1
+  eq "decide: with no arguments it lists the open question" "$("$SCRIPTS/fleet" decide | grep -c "^1\. dc-a/lead \*\*P1\*\* \`$id\`: which database?")" 1
   : >"$HERDR_LOG"; out="$("$SCRIPTS/decide.sh" dc-a "$id" 2>&1)"
   eq "decide: the first option is taken, the lead told, the question closed, the decision noted" \
     "$(printf '%s' "$out" | grep -c "^Decided dc-a/lead $id\.\$"):$("$SCRIPTS/fleet" decide dc-a "$id" --show | grep -c '^Decision: use postgres$'):$(grep -c 'use postgres' "$HERDR_LOG" | awk '{print ($1 > 0)}'):$("$REG" escalations --open | jq length):$("$REG" get dc-a/lead | jq '[.notes[] | select(.kind == "decision")] | length')" "1:1:1:0:1"

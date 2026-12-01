@@ -127,8 +127,8 @@ while IFS=$'\t' read -r cause what; do
   [ -n "$cause" ] || continue
   cause="$(printf '%s' "$cause" | safe)" # what is cut to safe characters per field in jq below
   case "$cause" in
-    parked:*) alert "$cause" "parked escalation $what still waits for you" "Run fleet status, then fleet decide <name> <id> --answer ..." ;;
-    esc:*) alert "$cause" "escalation $what needs you" "Run fleet decide" ;;
+    parked:*) alert "$cause" "parked escalation $what still waits for you" "Say \"decide\" to the Orchestrator" ;;
+    esc:*) alert "$cause" "escalation $what needs you" "Say \"decide\" to the Orchestrator" ;;
     disk) alert disk "free disk is low ($what GB)" "Free space, or retire a finished team" ;;
     repo_without_team:*) alert "$cause" "repo $what has no team" "Boot one, or drop it from repos in config.toml" ;;
     main_red:*) alert "$cause" "CI on the default branch of $what is red" "Run fleet status; the teams keep working" ;;

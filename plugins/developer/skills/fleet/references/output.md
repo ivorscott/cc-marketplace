@@ -2,7 +2,7 @@
 
 Every command and every wake prints its final reply in one shape from this file, so the Orchestrator relays it as
 it is (with at most one `Did: …` line above it) and every machine shows the same thing. The scripts print through
-one renderer in `scripts/common.sh`: `render_table`, `render_agent_table`, `render_escalations`, `render_metrics`,
+one renderer in `scripts/common.sh`: `render_table`, `render_agent_table`, `render_decisions`, `render_metrics`,
 `render_decision`, `render_error`, `render_notice` and `render_line <entry> key=value…`, never with a printf of
 their own. `scripts/test/golden/<entry>.md` pins each entry byte for byte (run.sh, `dev408-17`). A command or wake
 added later adds its entry here and its golden file, or the "every command has an entry" test fails.
@@ -17,8 +17,8 @@ instead of markdown: Ghostty, iTerm2, WezTerm, kitty and recent GNOME Terminal s
 through is UNVERIFIED. `<PR url>` is the PR's full URL as it is, never shortened or relabelled (`-` when there is
 none). "Then the table" means the team table follows.
 
-A reply is made of blocks: a command's line, the summary line, a table, `Waiting on you`, the queue heading, each
-`Not ready` line, each note and each footer line. Exactly one blank line separates two blocks (`reply` in common.sh),
+A reply is made of blocks: a command's line, the summary line, a table, `Waiting on you`, the queue heading, the
+`Not ready` list, each note and each footer line. Exactly one blank line separates two blocks (`reply` in common.sh),
 because Markdown ends a table only at a blank line and runs adjacent lines together into one paragraph. A test
 fails when a golden file has a table row next to a line that is neither a row nor blank.
 
@@ -49,11 +49,7 @@ A severity is `**P0**` or `**P1**` in bold (they wait on you) and `P2` plain, wh
 
 Waiting on you: <team/role> **<P0|P1>**: <question>; …
 
-Parked for you:
-
-- <team/role> **<P0|P1|P2>** `<id>`: <full question>
-  - Recommended: <first option>
-  - Answer: `fleet decide <team/role> <id> --answer "<your answer>"`
+<n> decisions need you. Say "decide".
 ```
 
 The summary line counts the teams by State, in words, and names only the states some team is in (`1 team · 1
@@ -63,8 +59,8 @@ the Needs you cell says why), `Stalled`, `Failed`, `Zombie`, `Parked` or `Done`.
 <question>`; a parked one reads `**P1** parked: <question>`), else what its state needs (`answer its prompt`, `ask for its done step`, `agent gone: respawn or
 retire`, `brief not delivered`, `merge the PR` or the queue's `rebase after #N`, `retire the team`), else `-`. A
 parked team with an open PR the queue lists says what a Done team says; with no PR in the queue it is `-`. A cell never holds a long text: a question in it is cut at a word at 60 characters and ends with `…`, and no Needs you cell passes 90.
-`Waiting on you` appears while a P0 or P1 that is not parked is open. `Parked for you` appears while a parked escalation is open (a parked one of a
-retired team too): the only place the full question is printed, as a list under the table with the recommended option and the command that answers it. Both are this machine's escalations. With no team: `No teams.`
+`Waiting on you` appears while a P0 or P1 that is not parked is open. `<n> decisions need you. Say "decide".` (`1 decision needs you.` for one) appears while a parked escalation is open (a parked one of a
+retired team too): a count and nothing else. Status never prints a parked question, its recommended option or a command; `fleet decide` with no arguments does. Both are this machine's escalations. With no team: `No teams.`
 
 One table for every machine: Machine is this machine's name (`machine_name`, else its host name) on its own rows and the other machine's own name, from its label description (its key when it has none), on the rows read
 from its published summary (a summary older than `lease_hours` stays in the table, and its PR is never counted ready). The rows whose PR is in the merge queue come first, in the queue's order, then the rest by team; there
@@ -79,7 +75,8 @@ Merge in this order:
 |---|---|---|---|---|
 | 1 | <PR url> | [DEV-1](url) <title> | <machine> | <after merge> |
 
-Not ready: <PR url> ✗ <what is missing> · ✗ <what else is missing>
+Not ready:
+- <PR url> ✗ <what is missing> · ✗ <what else is missing>
 
 Linear order unknown (no key).
 ```
@@ -92,7 +89,7 @@ the first rule that decides: a dependency (`blocks DEV-x`, `Part of DEV-x, slice
 its contract`, `<repo> #N merges after it` for a `Merge after #N` line; the dependent says `needs <repo> #N`), then `fewest rebases` (shared files or migration numbers), then
 `oldest first`. One queue for every machine: another machine's PR is ready here when that machine's published summary says
 so and is not older than `lease_hours`, and its Machine says whose it is. After merge is `rebase after #N`, `renumber migration after #N` or `—`. With nothing ready the first
-line is `Merge in this order: none ready.` Not ready gives each missing check its own `✗`: `no sign-off`, `signed <sha7> ≠ head`,
+line is `Merge in this order: none ready.` Not ready is one list, a PR per item with no blank line between them, and gives each missing check its own `✗`: `no sign-off`, `signed <sha7> ≠ head`,
 `CI pending`, `CI red`, `no CI checks`, `conflicting`, `mergeable unknown`, `draft`, `held`, `waits for <repo> #N`,
 `dependency cycle with #N`, `GitHub unreadable`, or `other machine (<its state>)` for another machine's fleet PR that is
 not ready. The note appears
@@ -295,15 +292,19 @@ The decision form.
 
 ### escalations
 
-`fleet decide` with no arguments:
+`fleet decide` with no arguments, and what the Orchestrator relays when the owner says "decide":
 
 ```
-| Id | Severity | Agent | Question | Age |
-|---|---|---|---|---|
-| <id> | <**P0**|**P1**|P2> | <team/role> | <question> | <age> |
+<n> decisions need you. Answer in your own words.
+
+1. <team/role> <**P0**|**P1**|P2> `<id>`: <full question>
+   - A) <first option> (recommended)
+   - B) <option>
 ```
 
-Oldest first; a resolved one ends `(resolved)`. With none: `No escalations.`
+Every open question, the ones parked for the owner first, then oldest first; the options as the agent gave them, none
+when it gave none. With one: `1 decision needs you.` With none: `No decisions need you.` The owner answers in plain
+words and the Orchestrator records each answer with `fleet decide <team/role> <id> --answer`.
 
 ### resolve
 
@@ -496,9 +497,9 @@ Follow this until fleet run stop. After a context compaction, or in a fresh sess
 
 ```
 Decided <team/lead> <id> on <PR url>.
-Parked <team/lead> <id> <P0|P1|P2>: <full question>. Recommended: <first option>. Needs you: fleet decide <team/lead> <id> --answer "<your answer>".
-Already parked <team/lead> <id>. Needs you: fleet decide <team/lead> <id> --answer "<your answer>".
-Still parked for you: <team/lead> <id> <sev>: <full question>. Recommended: <option>. Needs you: fleet decide <team/lead> <id> --answer "<your answer>".
+Parked <team/lead> <P0|P1|P2>: <question, cut at 100 characters> Say "decide".
+Already parked <team/lead> <id>.
+Still parked for you: <team/lead> <sev>: <question, cut at 100 characters> Say "decide".
 ```
 
 `fleet decide <team> <id>` is how the Orchestrator answers an escalation under `fleet run`: the first (recommended) option is taken,
@@ -817,7 +818,7 @@ Morning report <YYYY-MM-DD>: <path>. Relay it as it is.
 ### wake parked_reminder
 
 ```
-Still parked for you: <team/lead> <id> <sev>: <full question>. Recommended: <option>. Needs you: fleet decide <team/lead> <id> --answer "<your answer>".
+Still parked for you: <team/lead> <sev>: <question, cut at 100 characters> Say "decide".
 ```
 
 Every `parked_remind_hours` while a question parked for the owner stays open.
@@ -843,7 +844,7 @@ The decision form of the escalation, with its options.
 
 - follow-up filed: <ISSUE> (<item, cut at 100 characters>), in the first report after it was deferred
 - deferred (<team/lead>): <item> → not filed
-- parked for you (<team/lead> <id>): <full question> Recommended: <option>. Answer: fleet decide <team/lead> <id> --answer "..."
+- parked for you (<team/lead> <id>): <full question> Recommended: <option>.
 - Verify <ISSUE> (<n> days old): check <what>. Still worth checking? With no answer by the next report it moves to Done
 - failed: <team/role>: failed
 - <PR url>: conflicts after <PR url>

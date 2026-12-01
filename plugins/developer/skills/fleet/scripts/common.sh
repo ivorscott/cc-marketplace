@@ -1135,6 +1135,8 @@ team_lifecycle() { jq -c "$LIFECYCLE_JQ"' lifecycle' <<<"$1"; }
 # last; group is the summary line's name for one; sev puts P0 and P1 in bold; ago($now) turns an ISO time into
 # "5m ago", "3h ago" or "2d ago".
 RENDER_DEFS='def md: tostring | gsub("[\r\n\t]+"; " ") | gsub("\\|"; "\\|");
+  # sentence: the text ending in its own mark, or with a full stop added (so a question never reads "now?.").
+  def sentence: if test("[.?!…]$") then . else . + "." end;
   # short($n): one line of at most $n characters, cut at a word and ended with an ellipsis when it was longer. Every
   # table cell that holds free text goes through it, so a long question never ends up inside a table.
   def short($n): (. // "") | tostring | gsub("[\r\n\t]+"; " ")
@@ -1212,8 +1214,8 @@ roles_line() {
 
 # render_table [--queue <queue JSON>] [--peers <rows JSON>] [team...]: the team table of the registry as it stands (no
 # herdr call): the summary line ("3 teams · 2 working · 1 blocked"), then one row per team that has a row not yet
-# Retired, or only the teams named, then "Waiting on you: ..." when a P0 or P1 is open and "Parked for you:" (a list: each
-# parked question in full, its recommended option and the command that answers it), a blank line between them
+# Retired, or only the teams named, then "Waiting on you: ..." when a P0 or P1 is open and `N decisions need you. Say "decide".` while an
+# escalation is parked for the owner (the questions themselves are fleet decide's to print), a blank line between them
 # (reply). "No teams." when there is none. State is the worst agent state, one word (Parked when the team is parked);
 # Needs you is the team's most severe open escalation, else what its state needs, else -. A team with a PR in the
 # queue (--queue) says what the queue says ("rebase after #N") or "merge the PR": a Done team and a Parked one alike,
@@ -1274,10 +1276,9 @@ render_table() {
     | ([$esc[] | select((.severity | IN("P0", "P1")) and ((.parked // false) | not) and (.team | shown))
            | "\(.name) \(.severity | sev): \(.message | short(60) | md)"]
           | if length > 0 then "Waiting on you: " + join("; ") else null end) as $wait
-    # A parked escalation is the one place the full question is printed: a list under the table, never a cell.
-    | ([$esc[] | select((.parked // false) and (.team | shown))
-           | "- \(.name) \(.severity | sev) `\(.id)`: \(.message | short(100000))\n  - Recommended: \((.options // [])[0] // "none" | short(100000))\n  - Answer: `fleet decide \(.name) \(.id) --answer \"<your answer>\"`"]
-          | if length > 0 then "Parked for you:\n\n" + join("\n") else null end) as $parked
+    # Parked escalations are one line under the table: how many, and the word that lists them (fleet decide).
+    | ([$esc[] | select((.parked // false) and (.team | shown))] | length
+          | if . == 1 then "1 decision needs you. Say \"decide\"." elif . > 1 then "\(.) decisions need you. Say \"decide\"." else null end) as $parked
     | if ($t | length) == 0 then ["No teams.", ($parked // empty)] | join("\n\n") else
         [([$t | length | "\(.) team\(if . == 1 then "" else "s" end)"]
           + ([$t[].state | sub(" \\(stale .*$"; "")] as $s | ["Working", "Idle", "Waiting", "Stalled", "Ready", "Parked", "Done"]
@@ -1307,20 +1308,24 @@ render_agent_table() {
       | "| \(.name | md) | \(.name | split("/")[1:] | join("/") | md) | \(.status | word) | \(if (.model // "") == "" then "-" else (.model | md) end) | \(if $e != null then "\($e.type) \($e.at | ago($now))" else "updated \(.updated_at | ago($now))" end) |")'
 }
 
-# render_escalations <escalations JSON (registry.sh escalations)>: | Id | Severity | Agent | Question | Age |, oldest
-# first, a resolved one marked; "No escalations." when there is none.
-render_escalations() {
-  jq -rn --slurpfile e <(printf '%s' "$1") --argjson now "$(jq -rn --arg t "${FLEET_NOW:-$(now)}" '$t | fromdateiso8601')" "$RENDER_DEFS"'
-    $e[0] as $e
-    | if ($e | length) == 0 then "No escalations." else
-      "| Id | Severity | Agent | Question | Age |", "|---|---|---|---|---|",
-      ($e | sort_by(.at)[] | "| \(.id) | \(.severity | sev) | \(.name | md) | \(.message | .[0:80] | md)\(if .resolved_at != null then " (resolved)" else "" end) | \(.at | ago($now)) |")
+# render_decisions <open escalations JSON (registry.sh escalations --open)>: what `fleet decide` prints with no arguments.
+# "N decisions need you. Answer in your own words." then a numbered list, the ones parked for the owner first, then
+# oldest first: the agent, severity, id and the full question, and its options as lettered items, the first one
+# marked (recommended). "No decisions need you." when nothing is open.
+render_decisions() {
+  jq -rn --slurpfile e <(printf '%s' "$1") "$RENDER_DEFS"'
+    ($e[0] | sort_by([(if .parked == true then 0 else 1 end), .at])) as $e
+    | if ($e | length) == 0 then "No decisions need you." else
+      "\($e | length) decision\(if ($e | length) == 1 then " needs" else "s need" end) you. Answer in your own words.", "",
+      ($e | to_entries[] | .key as $i | .value
+        | "\($i + 1). \(.name) \(.severity | sev) `\(.id)`: \(.message | short(100000))",
+          ((.options // []) | to_entries[] | "   - \("ABCDEFGHIJ"[.key:.key + 1])) \(.value | short(100000))\(if .key == 0 then " (recommended)" else "" end)"))
     end'
 }
 
 # render_queue <queue.sh JSON>: "Merge in this order:" and | # | PR | Issue | Machine | After merge |, each
-# PR its URL ("Merge in this order: none ready." when nothing is), then "Not ready: <url> ✗ <missing> · ✗
-# ..." per open PR that is not, "On hold: <url> - <note>" per PR the owner holds (fleet hold), then the queue's notes, a blank line between any two (reply). Nothing at all when
+# PR its URL ("Merge in this order: none ready." when nothing is), then "Not ready:" and one "- <url> ✗ <missing> · ✗
+# ..." item per open PR that is not (one list, no blank lines), "On hold: <url> - <note>" per PR the owner holds (fleet hold), then the queue's notes, a blank line between any two (reply). Nothing at all when
 # no PR is open.
 render_queue() {
   jq -r --argjson names "$(machine_names)" 'if (.ready | length) == 0 and (.not_ready | length) == 0 and ((.on_hold // []) | length) == 0 then empty else
@@ -1328,7 +1333,8 @@ render_queue() {
        (if (.ready | length) == 0 then empty else
          (["| # | PR | Issue | Machine | After merge |", "|---|---|---|---|---|",
            (.ready[] | "| \(.n) | \(.pr) | \(.issue) | \($names[.machine // ""] // .machine // "-" | gsub("\\|"; "/")) | \(.after) |")] | join("\n")) end),
-       (.not_ready[] | "Not ready: \(.pr) \(.missing | map("✗ " + .) | join(" · "))"),
+       (if (.not_ready | length) == 0 then empty else
+         (["Not ready:", (.not_ready[] | "- \(.pr) \(.missing | map("✗ " + .) | join(" · "))")] | join("\n")) end),
        ((.on_hold // [])[] | "On hold: \(.pr)\(if (.note // "") != "" then " - " + .note else "" end)"),
        (.notes[] | "\(.).")]
       | join("\n\n")
@@ -1514,9 +1520,7 @@ render_notice() {
     status_changed) jq -r 'if (.ready // "") != "" then "Ready to merge: \(.ready)." else empty end' <<<"$e" ;;
     morning_report) render_line morning_report date="$(jq -r '.date // ""' <<<"$e")" path="$(jq -r '.path // ""' <<<"$e")" ;;
     parked_reminder)
-      L_fq="$(jq -r .message <<<"$e")"; L_rec="$(jq -r '.options[0] // "none"' <<<"$e")"
-      printf 'Still parked for you: %s %s %s: %s. Recommended: %s. Needs you: fleet decide %s %s --answer "<your answer>".\n' \
-        "$name" "$(jq -r .id <<<"$e")" "$(jq -r .severity <<<"$e")" "$L_fq" "$L_rec" "$name" "$(jq -r .id <<<"$e")" ;;
+      printf 'Still parked for you: %s %s: %s Say "decide".\n' "$name" "$(jq -r .severity <<<"$e")" "$(jq -r "$RENDER_DEFS"'.message | short(100) | sentence' <<<"$e")" ;;
     escalation)
       while IFS= read -r o; do [ -z "$o" ] || opts+=("$o"); done < <(jq -r '.options[]? // empty' <<<"$e")
       render_decision "$(jq -r .severity <<<"$e")" "$name" "$(jq -r .message <<<"$e")" ${opts[@]+"${opts[@]}"} ;;
