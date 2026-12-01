@@ -152,6 +152,8 @@ commands_morning() { # the morning report
     printf '{"at":"2026-10-24T05:00:00Z","type":"pr_conflicting","team":"mo3","name":"mo3/lead","pr":"https://github.com/acme/app-api/pull/86","detail":"after https://github.com/acme/app-api/pull/50"}\n'
   } >"$FLEET_STATE_DIR/events.jsonl"
   cmd_linear_ids DEV-1 DEV-2 DEV-3 DEV-4 DEV-5
+  eq "morning: no comment footer under the decisions while writes are off" "$(TZ=UTC FLEET_NOW=2026-10-24T09:00:00Z FLEET_GH="$QD/gh-shim" "$SCRIPTS/metrics.sh" --morning 2>/dev/null | grep -c "in a comment on each issue")" 0
+  gcfg 'linear_writes = "on"'
   gold morning-report "$(TZ=UTC FLEET_NOW=2026-10-24T09:00:00Z FLEET_GH="$QD/gh-shim" "$SCRIPTS/metrics.sh" --morning 2>/dev/null)"
   # the run wants more teams than run and the tracker has nothing in Todo: the report says so under Needs you
   "$REG" set orchestrator target_teams=3 >/dev/null

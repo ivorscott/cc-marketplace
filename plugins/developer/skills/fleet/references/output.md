@@ -888,7 +888,7 @@ teams than are running and the tracker has nothing bootable; it counts as one th
 newest first, each with its team's issue (the team name when it has none); `ready in` is the time from the team's boot to
 the PR's first ready, and `<n> rounds` appears from the second head that was ready or signed off. How it went compares the
 window with the one of the same length before it (one column when that one is empty); `Slowest to ready` needs two timed
-merges. Decisions taken for you lists the questions `fleet decide` answered for the owner (each also commented on its issue) and shows the option taken, not the question; a lead's own decision note is left out. In flight is every team not retired. Unverified
+merges. Decisions taken for you lists the questions `fleet decide` answered for the owner (each also commented on its issue) and shows the option taken, not the question; a lead's own decision note is left out. Its last line appears only with a tracker key and writes on, since that is when the comment exists. In flight is every team not retired. Unverified
 lists only teams still running, since a merged PR's gaps either became a follow-up issue or no longer matter. Boots, deleted
 branches, claim takeovers and lessons are the loop's record and are left out (`fleet status <team>`, `fleet decide --show`). An item in Verify over 7 days is asked about once (`Still worth
 checking?`) and moved to Done with a comment at the next report.

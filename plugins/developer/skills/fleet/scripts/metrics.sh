@@ -181,7 +181,11 @@ if $morning; then
   dec="$(jq -r --arg c "$cutoff" "$RENDER_DEFS $DUR"'. as $rows | .[] | . as $r | (.notes // [])[]
     | select(.kind == "decision" and (.message | contains(" → ")) and (.at // "") >= $c)
     | "- \(if ($r.issue // "") != "" then (if ($r.issue_url // "") != "" then "[\($r.issue)](\($r.issue_url))" else $r.issue end) else ($r.name | md) end): \(.message | split(" → ") | last | cut(160) | md)"' <<<"$rows")"
-  [ -z "$dec" ] || section "Decisions taken for you" "$dec"$'\n\n'"The question and the answer are in a comment on each issue; reply there to overrule one."
+  # The footer is only true when fleet decide could comment on the issue: a tracker key, and writes not off.
+  if [ -n "$dec" ] && "$FLEET_SCRIPTS/linear.sh" has-key >/dev/null 2>&1 && [ "$(linear_writes)" != off ]; then
+    dec+=$'\n\n'"The question and the answer are in a comment on each issue; reply there to overrule one."
+  fi
+  opt_section "Decisions taken for you" "$dec"
   opt_section "In flight" "$(jq -r "$RENDER_DEFS $DUR"'. as $rows | [.[] | select((.tier // "") == "Lead" and (.status // "") != "Retired")] | sort_by(.name)[]
     | .team as $t | ([$rows[] | select(.team == $t and (.pr // "") != "") | .pr] | first // "") as $pr
     | "- \(what($rows; $t)): \(.status)\(if $pr != "" then ", " + $pr else "" end)"' <<<"$rows")"
