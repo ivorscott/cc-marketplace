@@ -138,8 +138,10 @@ if $morning; then
            died: ([$w[] | select(.type == "dead")] | length)};
       {cur: win($a; $n + "~"), prev: win($p; $a)}' "$ev_src")"
   merged="$(jq '.cur.merged' <<<"$stats")"
-  decided="$(jq --arg c "$cutoff" '[.[] | (.notes // [])[] | select(.kind == "decision" and (.at // "") >= $c)] | length' <<<"$rows")"
-  decided_prev="$(jq --arg c "$cutoff" --arg p "$prev_cut" '[.[] | (.notes // [])[] | select(.kind == "decision" and (.at // "") >= $p and (.at // "") < $c)] | length' <<<"$rows")"
+  # A decision is a question answered for the owner (`fleet decide` notes it as "question → option" and comments it on the issue);
+  # a lead's own note of kind decision, with no question, is the team's record, not the owner's.
+  decided="$(jq --arg c "$cutoff" '[.[] | (.notes // [])[] | select(.kind == "decision" and (.message | contains(" → ")) and (.at // "") >= $c)] | length' <<<"$rows")"
+  decided_prev="$(jq --arg c "$cutoff" --arg p "$prev_cut" '[.[] | (.notes // [])[] | select(.kind == "decision" and (.message | contains(" → ")) and (.at // "") >= $p and (.at // "") < $c)] | length' <<<"$rows")"
 
   # The first line is the whole report in one sentence: what merged, what waits on the owner, what the fleet has to do.
   case "$merged" in 0) head="Nothing merged since the last report." ;; 1) head="1 pull request merged since the last report." ;; *) head="$merged pull requests merged since the last report." ;; esac
@@ -177,9 +179,13 @@ if $morning; then
           | "", "Slowest to ready: \(what($rows; .team)), \(.ready_minutes | dur)\(if .rework > 0 then " over \(.rework + 1) rounds" else "" end)." end)' <<<"$rows")"
   fi
   dec="$(jq -r --arg c "$cutoff" "$RENDER_DEFS $DUR"'. as $rows | .[] | . as $r | (.notes // [])[]
-    | select(.kind == "decision" and (.at // "") >= $c)
+    | select(.kind == "decision" and (.message | contains(" → ")) and (.at // "") >= $c)
     | "- \(if ($r.issue // "") != "" then (if ($r.issue_url // "") != "" then "[\($r.issue)](\($r.issue_url))" else $r.issue end) else ($r.name | md) end): \(.message | split(" → ") | last | cut(160) | md)"' <<<"$rows")"
-  [ -z "$dec" ] || section "Decisions taken for you" "$dec"$'\n\n'"The question and the answer are in a comment on each issue; reply there to overrule one."
+  # The footer is only true when fleet decide could comment on the issue: a tracker key, and writes not off.
+  if [ -n "$dec" ] && "$FLEET_SCRIPTS/linear.sh" has-key >/dev/null 2>&1 && [ "$(linear_writes)" != off ]; then
+    dec+=$'\n\n'"The question and the answer are in a comment on each issue; reply there to overrule one."
+  fi
+  opt_section "Decisions taken for you" "$dec"
   opt_section "In flight" "$(jq -r "$RENDER_DEFS $DUR"'. as $rows | [.[] | select((.tier // "") == "Lead" and (.status // "") != "Retired")] | sort_by(.name)[]
     | .team as $t | ([$rows[] | select(.team == $t and (.pr // "") != "") | .pr] | first // "") as $pr
     | "- \(what($rows; $t)): \(.status)\(if $pr != "" then ", " + $pr else "" end)"' <<<"$rows")"

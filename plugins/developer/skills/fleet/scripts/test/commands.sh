@@ -138,7 +138,7 @@ commands_morning() { # the morning report
   "$REG" note mo1/lead deferred "an item filed weeks ago → not filed" >/dev/null; "$REG" note mo1/lead deferred-filed "DEV-70 an item filed weeks ago" >/dev/null
   jq '(.agents["mo1/lead"].notes[] | select(.kind == "deferred")).at = "2026-10-01T09:00:00Z"' "$FLEET_STATE_DIR/fleet.json" >"$QD/f.json" && mv "$QD/f.json" "$FLEET_STATE_DIR/fleet.json"
   "$REG" note mo1/lead deferred "an item deferred overnight → not filed" >/dev/null; "$REG" note mo1/lead deferred-filed "DEV-71 an item deferred overnight" >/dev/null
-  "$REG" note mo1/lead decision "Which store should the export use, given the long question? → chose postgres over sqlite" >/dev/null; "$REG" note mo1/lead picked "Todo by priority; DEV-81 first" >/dev/null
+  "$REG" note mo1/lead decision "Which store should the export use, given the long question? → chose postgres over sqlite" >/dev/null; "$REG" note mo1/lead decision "builder started from fresh main" >/dev/null; "$REG" note mo1/lead picked "Todo by priority; DEV-81 first" >/dev/null
   qpr app-api 85 fleet/dev-85 main 2026-10-23T20:00:00Z '["a.go"]' x CONFLICTING; qteam mo3 app-api 85 DEV-85 aaaaaaa85 >/dev/null
   { printf '{"at":"2026-10-22T09:00:00Z","type":"boot","team":"old","issue":"DEV-80"}\n'
     printf '{"at":"2026-10-23T10:00:00Z","type":"boot","team":"mo0","issue":"DEV-79","detail":"template build"}\n'
@@ -152,6 +152,8 @@ commands_morning() { # the morning report
     printf '{"at":"2026-10-24T05:00:00Z","type":"pr_conflicting","team":"mo3","name":"mo3/lead","pr":"https://github.com/acme/app-api/pull/86","detail":"after https://github.com/acme/app-api/pull/50"}\n'
   } >"$FLEET_STATE_DIR/events.jsonl"
   cmd_linear_ids DEV-1 DEV-2 DEV-3 DEV-4 DEV-5
+  eq "morning: no comment footer under the decisions while writes are off" "$(TZ=UTC FLEET_NOW=2026-10-24T09:00:00Z FLEET_GH="$QD/gh-shim" "$SCRIPTS/metrics.sh" --morning 2>/dev/null | grep -c "in a comment on each issue")" 0
+  gcfg 'linear_writes = "on"'
   gold morning-report "$(TZ=UTC FLEET_NOW=2026-10-24T09:00:00Z FLEET_GH="$QD/gh-shim" "$SCRIPTS/metrics.sh" --morning 2>/dev/null)"
   # the run wants more teams than run and the tracker has nothing in Todo: the report says so under Needs you
   "$REG" set orchestrator target_teams=3 >/dev/null
