@@ -37,7 +37,7 @@ restarted, compacted or replaced agent picks up from the row, not from memory.
 | `comment_open`, `comment_signed`, `comment_answer` | on a lead's row, set by `tick.sh` when it forwards a new comment on the team's issue: the id of the newest comment that waits for an answer, the head the tester had signed then (empty when none), and the lead's answer (`registry.sh answer <name> TEXT`: a lead for its own row, the Orchestrator for any). While `comment_open` is set the team's PR is not ready. Tick clears the three once the answer is there, or the tester has signed another head, and posts the outcome on the issue; `registry.sh reassign` clears them too |
 | `escalation`, `escalations[]` | `escalation` is derived: the highest severity among open entries, `""` when none. Each entry is `{severity, message, at}` plus `resolved_at` and `resolution` once `registry.sh resolve` closes it; `(name, at)` identifies one. Open entries survive `done` and `retire` |
 | `discovered[]` | unrelated work the agent filed instead of doing |
-| `notes[]` | `{kind, message, at}` from `registry.sh note <name> decision\|picked TEXT`: `decision` is an option an agent took on its own (fleet run), `picked` the search behind a boot (the Orchestrator, on the lead's row); the morning report lists the decisions `fleet decide` took for the owner, noted as `<question> → <option>`, and leaves out a note with no ` → ` (an agent's own record) |
+| `notes[]` | `{kind, message, at}` from `registry.sh note <name> decision\|picked TEXT`: `decision` is an option an agent took on its own (fleet run), `picked` the search behind a boot (the Orchestrator, on the lead's row); the morning report lists the decisions `fleet decide` took for the owner, noted as `<question> → <option>`, and leaves out a note with no ` → ` (an agent's own record); `lesson` is `<role>: <one line>` the Orchestrator records on a retired team's lead row, read by `expertise.sh due` (live and archived rows) |
 | `cwd`, `target_teams` (the `orchestrator` row) | where the Orchestrator's session runs, recorded by `registry.sh orchestrator here`, which replaces the rest of the row but keeps `target_teams`, the "keep N teams running" goal |
 | `expertise_file` | the role's expertise file, if the repo has one |
 | `started`, `done_at`, `ended` | lifecycle timestamps (UTC) |
@@ -64,7 +64,7 @@ with a warning, so it cannot block other writes; `escalate`, `resolve` and `reti
 
 `registry.sh archive` (run after every `retire.sh`, and by tick weekly and whenever `fleet.json` passes 512 KB, the
 `REGISTRY_CAP_KB` constant) moves Retired rows to `fleet-archive.json` in the state dir once no escalation is open and
-`archive_after_days` (config.toml, default 1) have passed since `ended`. No script passes the registry's JSON in argv
+`archive_after_days` (config.toml, default 0) have passed since `ended`. No script passes the registry's JSON in argv
 (`--slurpfile` or stdin), so a large file is slow, never `Argument list too long`.
 `list` and `status` read the live file only; `get --archived <name>` and `list --with-archived` read both.
 ## Who may write what

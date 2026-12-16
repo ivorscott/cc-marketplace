@@ -29,13 +29,16 @@ At most 50 lines, in this structure and no other. An expertise file that nobody 
 
 The Changelog holds the last 3 lines; the oldest drops.
 
-## The rewrite on retire
+## Lessons and the daily PR
 
-After every whole-team retire, whatever its outcome, the Orchestrator reads the team's rows (summaries, escalations,
-discovered work, outcome) and the lead's last output, and decides what the team learned. Nothing: no PR. Otherwise it
-rewrites each affected role's file and runs `expertise.sh open <team> <repo> <role>=<file>…`, which opens one PR per
-repo. The engineer merges it like any other PR. There is no weekly PR and no lessons field in the registry.
-Fleet behaviour (stalls, idle leads, handoffs) goes to the fleet plugin repo's own `.claude/experts/lead.md`.
+Retiring a team opens no PR. The Orchestrator records what the team learned as `lesson` notes on the team's lead row
+(`registry.sh note [--archived] <team>/lead lesson "<role>: <one line>"`); nothing learned, nothing written. Once a day,
+at the end of the morning report in the `fleet run` loop, the report's wake lists the repos with lessons newer than their last
+expertise PR (`expertise.sh due`, with the watermark in `expertise.json` in the state dir). The Orchestrator rewrites each
+affected file with everything since the last PR and opens one PR per repo (`expertise.sh open`). A repo with no new lessons
+gets none, and none is opened while an earlier expertise PR is still open. The engineer merges them in the same sitting as
+the report. Lessons of the role `fleet` go to the fleet plugin repo's `.claude/experts/lead.md`. The daily PR is the only
+writer of expertise files, and the registry has no lessons field.
 
 The PR rewrites the file; it never only appends. The rules (SKILL.md route H):
 

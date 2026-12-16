@@ -251,8 +251,8 @@ team, and the reference to `merger` goes.
 **Repo rules** (each repo's `.claude/fleet-rules.md`) stay where they are and need no change: none of them names a
 removed command. The upgrade note asks owners to search their own rules files for the commands in the upgrade table.
 
-**Expertise files** (each repo's `.claude/experts/<role>.md`) stay. Lessons are still written at retire and the weekly
-expertise pull request per repo is still proposed, never applied, by the Orchestrator. Only the `fleet debrief` command goes.
+**Expertise files** (each repo's `.claude/experts/<role>.md`) stay. Retire records lessons as notes on the team's lead row,
+and once a day one expertise pull request per repo with new lessons is opened by the Orchestrator. The `fleet debrief` command goes.
 
 **Templates** (build, review, research) are unchanged, except that the lead brief tells the lead to name every wait.
 
@@ -337,7 +337,7 @@ Next up: PROJ-43, PROJ-44, PROJ-45
 
 Removed from today's report: the merge table, the "Not ready" lines, UNVERIFIED (a check the owner must make becomes a
 question parked for them), Takeovers and Branches deleted (lines in status), Merge-order conflicts (shown in the merge
-order), Proposed lessons (part of the weekly expertise pull request). The same text is the Orchestrator's reply and the
+order), Proposed lessons (the daily expertise pull request). The same text is the Orchestrator's reply and the
 report file, and its first line is the push notification.
 
 ## Trackers and code hosts

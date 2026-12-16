@@ -189,8 +189,8 @@ warn_free_gb() { cfg_int warn_free_gb 75; }
 lease_hours() { cfg_int lease_hours 2; }
 
 # archive_after_days: how long a Retired row (with no open escalation)
-# stays in the live registry before `registry.sh archive` moves it to fleet-archive.json (default 1).
-archive_after_days() { cfg_int archive_after_days 1; }
+# stays in the live registry before `registry.sh archive` moves it to fleet-archive.json (default 0 = at once).
+archive_after_days() { cfg_int archive_after_days 0; }
 
 # parked_remind_hours: how often tick reminds the owner of an escalation parked for them (default 6).
 parked_remind_hours() { cfg_int parked_remind_hours 6; }
@@ -1422,7 +1422,7 @@ render_line() {
     claim_takeover) if [ -n "${L_merged:-}" ]; then printf '%s taken over by %s after its PR merged; nothing to do, retire %s.\n' "${L_issue:-}" "${L_machine:-}" "${L_team:-}"
                     else printf '%s taken over by %s. Stop or hand off %s.\n' "${L_issue:-}" "${L_machine:-}" "${L_team:-}"; fi ;;
     slot_free) printf 'Slot free (%s of %s teams running%s). Pick the next issue and boot it.\n' "${L_live:-?}" "${L_target:-?}" "${L_fixing:+, $L_fixing fixing}" ;;
-    morning_report) printf 'Morning report %s: %s. Relay it as it is.\n' "${L_date:-}" "${L_path:-}" ;;
+    morning_report) printf 'Morning report %s: %s. Relay it as it is.%s\n' "${L_date:-}" "${L_path:-}" "${L_expertise:+ Expertise files are due for $L_expertise: do SKILL.md route H after relaying it.}" ;;
     slim) printf 'Slim: %s.%s%s\n' "${L_state:-off}" "${L_backup:+ Backup at $L_backup.}" "${L_replaced:+ Replaced $L_replaced.}" ;;
     slim_status) printf 'Slim: %s. herdr Claude integration: %s. Offer: %s.\n' "${L_slim:-off}" "${L_integration:-missing}" "${L_offer:-done}" ;;
     discovered) printf 'Discovered work: %s\n' "${L_work:-}" ;;
@@ -1502,7 +1502,8 @@ render_notice() {
     main_red) render_line event event="Main red" name="$name" what="$(jq -r '.detail // "CI on the default branch failed"' <<<"$e")" next="Look at the run; the teams keep working" ;;
     signoff_failed) render_line event event="Sign-off failed" name="$name" what="the tester finished without signing the PR head off" next="Its lead has the report; the other teams are not affected" ;;
     status_changed) jq -r 'if (.ready // "") != "" then "Ready to merge: \(.ready)." else empty end' <<<"$e" ;;
-    morning_report) render_line morning_report date="$(jq -r '.date // ""' <<<"$e")" path="$(jq -r '.path // ""' <<<"$e")" ;;
+    morning_report) render_line morning_report date="$(jq -r '.date // ""' <<<"$e")" path="$(jq -r '.path // ""' <<<"$e")" \
+      expertise="$(jq -r '(.expertise // []) | map(split("/") | last) | join(", ")' <<<"$e")" ;;
     parked_reminder)
       printf 'Still parked for you: %s %s: %s Say "decide".\n' "$name" "$(jq -r .severity <<<"$e")" "$(jq -r "$RENDER_DEFS"'.message | short(100) | sentence' <<<"$e")" ;;
     escalation)

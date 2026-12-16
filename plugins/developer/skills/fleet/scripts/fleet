@@ -48,7 +48,7 @@ renamed() {
     prime) echo "fleet status" ;;
     config) echo "fleet run show" ;;
     branches) echo "nothing: retire and the loop delete branches" ;;
-    debrief) echo "nothing: retire opens the expertise PR" ;;
+    debrief) echo "nothing: retire records lessons, the morning report opens the expertise PRs" ;;
     focus) echo "fleet park <team> for each team to set aside" ;;
     metrics) echo "nothing: the morning report says what happened" ;;
     slim) echo "nothing: the panel style is gone" ;;

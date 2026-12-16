@@ -55,7 +55,7 @@ done contract, escalation, caps, guards and expertise; mechanics that are not ro
 | `/fleet retire …`, "shut the team down" | **F. Retire** |
 | `/fleet park …`, `/fleet hold …`, "pause the team", "keep this PR back" | **F2. Park** |
 | you lost track after a compaction | **G. Prime** |
-| "what did we learn" | **H. Expertise** |
+| the morning report says expertise files are due | **H. Expertise** |
 | `/fleet help [command]`, `/fleet candidates`, `/fleet claim …`, or any other `/fleet <command>` | run `$F/fleet <command> [args]` and relay its output; a 4.x name (unpark, escalations, resolve, holder, takeover, watch, schedule, prime, focus, slim, branches, debrief, metrics, config) answers with its 5.0 command: run that |
 
 ## R. Run
@@ -256,7 +256,10 @@ open ones with their options, the recommended one first (status only counts the 
    worktree with unpushed, untracked or uncommitted work and names it: ask the agent to push, then retire again.
    A team name with no live rows but leftovers of an earlier boot (its `fleet/<team>/*` branches or worktrees) is
    tidied the same way; boot refuses such a name until then. A boot that fails or is interrupted undoes what it made.
-3. Show the final summary, then run H for a whole-team retire, whatever its outcome.
+3. Show the final summary, then record what the team learned: after a whole-team retire, whatever its outcome, one note per
+   lesson on its lead row, `$F/registry.sh note --archived <team>/lead lesson "<role>: <one line>"` (plain `note` while the row is
+   live). `<role>` is the expertise file it belongs to; `fleet` is for fleet behaviour (stalls, idle leads, handoffs). A lesson
+   changes what an agent does or it is not written; nothing learned, nothing written. Retire opens no PR.
 
 ## F2. Park
 
@@ -274,11 +277,13 @@ does not answer.
 
 ## H. Expertise
 
-After every whole-team retire (Shipped, Partial, Abandoned or Failed), decide what the team learned. Read its rows
-(`$F/registry.sh get --archived <name>`), its `issue_done` events, escalations and discovered work. Nothing learned:
-no PR, say so in one line. Otherwise rewrite each affected role's file in a scratch copy of `<repo>/.claude/experts/<role>.md`
-(`references/experts.md`) and run `$F/expertise.sh open <team> <repo> <role>=<file>…`: one PR per repo, never merged by you.
-Fleet behaviour (stalls, idle leads, handoffs) goes to the fleet plugin repo's `.claude/experts/lead.md`, never to an app repo.
+Once a day, the morning report's wake ends with "Expertise files are due for <repos>". After relaying the report, for each
+repo: `$F/expertise.sh due` gives the repo's new lessons (every `lesson` note since its last expertise PR) and the time they
+run through. Rewrite each affected role's file in a scratch copy of `<repo>/.claude/experts/<role>.md`
+(`references/experts.md`) with all of them, then run `$F/expertise.sh open <repo> <role>=<file>… --through <time>`: one PR per
+repo, never merged by you. Lessons of the role `fleet` go to the fleet plugin repo's `.claude/experts/lead.md`, the repo in
+config.toml `repos` whose origin is ivorscott/cc-marketplace (without it they wait, with one warning). `open` makes no PR
+while an earlier expertise PR is open, and the repo stays due. The daily PR is the only writer of expertise files.
 
 The rewrite rules; the file is rewritten, never only appended to:
 

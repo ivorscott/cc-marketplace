@@ -343,7 +343,7 @@ nothing changes. With it:
   `fleet-<team>` explicitly. The team kubeconfig's single context is renamed `fleet-<team>`.
 
 `registry.sh archive` runs after every retire: Retired rows with no open
-escalation move to `fleet-archive.json` (`archive_after_days`, default 1).
+escalation move to `fleet-archive.json` (`archive_after_days`, default 0).
 `registry.sh get --archived` and `list --with-archived` still find archived rows.
 
 ## Blocked-prompt policy

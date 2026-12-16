@@ -210,7 +210,7 @@ commands_golden() { # every reply of the golden fixture: status, the team agents
       main_red) ev='{"type":"main_red","team":"","name":"acme/app","detail":"CI on main failed at abcdef1"}' ;;
       signoff_failed) ev='{"type":"signoff_failed","team":"build-api","name":"build-api/tester"}' ;;
       slot_free) ev='{"type":"slot_free","team":"","name":"","live":2,"target":3,"detail":"2 live < target 3"}' ;;
-      morning_report) ev='{"type":"morning_report","team":"","name":"","date":"2026-10-24","path":"<T>/reports/fleet-morning-2026-10-24.md"}' ;;
+      morning_report) ev='{"type":"morning_report","team":"","name":"","date":"2026-10-24","path":"<T>/reports/fleet-morning-2026-10-24.md","expertise":["/work/app-api","/work/app-web"]}' ;;
       claim_released) ev='{"type":"claim_released","team":"","name":"","issue":"DEV-2","holder":"fleet:other"}' ;;
       claim_held_pr) ev='{"type":"claim_held_pr","team":"","name":"","issue":"DEV-6","holder":"fleet:other","url":"https://github.com/acme/app-api/pull/9"}' ;;
       claim_lapsed) ev='{"type":"claim_lapsed","team":"","name":"","issue":"DEV-4","holder":"fleet:other","detail":"no heartbeat, so it is not proven lapsed"}' ;;
@@ -279,6 +279,19 @@ commands_expertise() { # expertise.sh check: the cap holds and an append-only re
   check "expertise: a rewrite that cuts a line and stays under the cap passes" "$f" check "$d/cur.md" "$d/cut.md"
 }
 
+commands_expertise_due() { # expertise.sh due: a lesson newer than the repo's watermark lists the repo, once
+  local d="$T/expdue" due sd="$FLEET_STATE_DIR" sr="$FLEET_REGISTRY"
+  rm -rf "$d"; mkdir -p "$d"; export FLEET_STATE_DIR="$d" FLEET_REGISTRY="$d/fleet.json"
+  printf '{"agents":{}}\n' >"$FLEET_REGISTRY"
+  "$SCRIPTS/registry.sh" add '{"name":"ex/lead","team":"ex","tier":"Lead","status":"Retired","outcome":"Shipped","repo":"/work/app-web","escalations":[],"discovered":[]}' >/dev/null
+  "$SCRIPTS/registry.sh" note ex/lead lesson "tester: sign off at the PR head" >/dev/null
+  due="$("$SCRIPTS/expertise.sh" due)"
+  eq "expertise: a lesson newer than the watermark lists its repo" "$(jq -r '.[0].repo + ":" + .[0].lessons[0].role' <<<"$due")" "/work/app-web:tester"
+  "$SCRIPTS/expertise.sh" mark /work/app-web "$(jq -r '.[0].through' <<<"$due")"
+  eq "expertise: the same lesson is not due again after the watermark moved" "$("$SCRIPTS/expertise.sh" due)" "[]"
+  export FLEET_STATE_DIR="$sd" FLEET_REGISTRY="$sr"
+}
+
 commands_suite() {
   commands_growth
   GD="$HERE/golden"
@@ -288,6 +301,7 @@ commands_suite() {
   commands_candidates
   commands_hold
   commands_expertise
+  commands_expertise_due
   commands_queue
   commands_morning
   commands_claims

@@ -308,9 +308,9 @@ case "$cmd" in
     ;;
   note)
     arch=false; [ "${1:-}" != --archived ] || { arch=true; shift; }
-    name="${1:?usage: note [--archived] <name> discovered|decision|picked|deferred|parked|deferred-filed TEXT}"; kind="${2:?usage: note <name> discovered|decision|picked|deferred|parked TEXT}"
+    name="${1:?usage: note [--archived] <name> discovered|decision|picked|deferred|parked|deferred-filed|lesson TEXT}"; kind="${2:?usage: note <name> discovered|decision|picked|deferred|parked TEXT}"
     msg="${3:?usage: note <name> discovered|decision|picked|deferred|parked TEXT}"
-    case "$kind" in discovered | decision | picked | deferred | deferred-filed | parked) ;; *) die "a note is discovered, decision, picked, deferred, deferred-filed or parked, not '$kind'" ;; esac
+    case "$kind" in discovered | decision | picked | deferred | deferred-filed | parked | lesson) ;; *) die "a note is discovered, decision, picked, deferred, deferred-filed, parked or lesson, not '$kind'" ;; esac
     if $arch; then
       # A retired team's row is in the archive; the note goes there, in place (the morning report reads the archive too).
       [ -f "$ARCHIVE" ] && jq -e --arg n "$name" '.agents[$n] != null' "$ARCHIVE" >/dev/null || die "no archived agent '$name'"

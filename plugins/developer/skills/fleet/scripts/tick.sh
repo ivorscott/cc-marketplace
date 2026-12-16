@@ -1292,7 +1292,9 @@ step_morning_report() {
       mpath="$(report_dir)/fleet-morning-$mday.md"
       msince=$((now_epoch - $(jq -r '.morning_at // 0' "$STATE_FILE"))); [ "$msince" -le 86400 ] || msince=86400; [ "$msince" -ge 3600 ] || msince=3600
       if mkdir -p "$(dirname "$mpath")" && FLEET_NOW="$now_iso" "$FLEET_SCRIPTS/metrics.sh" --morning --since "$((msince / 60))m" >"$mpath" 2>/dev/null; then
-        add_events "$(jq -cn --arg p "$mpath" --arg d "$mday" '[{type: "morning_report", team: "", name: "", path: $p, date: $d, detail: ("the morning report is " + $p)}]')"
+        # The repos with lessons since their last expertise PR: the wake tells the Orchestrator to rewrite them (route H).
+        due="$("$FLEET_SCRIPTS/expertise.sh" due 2>/dev/null | jq -c '[.[].repo]')" || { warn "could not read the due expertise files"; due="[]"; }
+        add_events "$(jq -cn --arg p "$mpath" --arg d "$mday" --argjson x "${due:-[]}" '[{type: "morning_report", team: "", name: "", path: $p, date: $d, expertise: $x, detail: ("the morning report is " + $p)}]')"
         if "$FLEET_SCRIPTS/linear.sh" has-key >/dev/null 2>&1 && [ "$(linear_writes)" != off ]; then
           FLEET_NOW="$now_iso" "$FLEET_SCRIPTS/linear.sh" verify-sweep >/dev/null 2>&1 || warn "could not apply the Verify expiry"
         fi

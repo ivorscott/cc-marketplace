@@ -104,7 +104,7 @@ tick_merge() { # a merge and a conflict: pr_merged once every PR of the team mer
   eq "pr_merged: none while another PR of the team is open" "$(tkn "$(tk)" pr_merged)" 0
   tk_pr 62 MERGED MERGEABLE "$TK_GREEN" bbb2222def; local e; e="$(tk)"
   eq "pr_merged: one when every PR of the team merged" "$(tkn "$e" pr_merged)" 1
-  eq "pr_merged: the loop retires the team itself" "$("$REG" list --team mg | jq -r '[.[].status] | unique | join(",")')" Retired
+  eq "pr_merged: the loop retires the team itself" "$("$REG" list --team mg --with-archived | jq -r '[.[].status] | unique | join(",")')" Retired
   eq "pr_merged: never again" "$(tkn "$(tk)" pr_merged)" 0
   tk_fresh conflict; tk_team cf 71; tk_pr 71 OPEN CONFLICTING "$TK_GREEN" ccc3333def
   "$REG" signoff cf/tester https://github.com/acme/app/pull/71 ccc3333 >/dev/null
@@ -187,8 +187,13 @@ tick_morning() { # the morning report is written once a day at report_at, under 
   "$REG" add "$(jq -cn --arg c "$C" '{name: "orchestrator", team: "orchestrator", tier: "Orchestrator", status: "Working", herdr_ref: "om", pane: "pom", cwd: $c}')" >/dev/null
   gcfg '[run]' 'report_at = "07:00"'; local MR="$C/reports/fleet-morning-2026-10-24.md" mt; mt() { TZ=UTC FLEET_NOW="$1" "$SCRIPTS/tick.sh" 2>/dev/null; }
   eq "morning: before report_at, no report" "$(tkn "$(mt 2026-10-24T06:59:00Z)" morning_report):$([ -e "$MR" ] && echo written || echo none)" "0:none"
-  eq "morning: the first tick from report_at writes it and wakes once" "$(tkn "$(mt 2026-10-24T07:01:00Z)" morning_report):$([ -s "$MR" ] && echo written)" "1:written"
+  tk_row lz/lead Lead Retired '{"repo":"/work/app-api","ended":"2026-10-01T00:00:00Z","outcome":"Shipped"}'; "$REG" note lz/lead lesson "tester: run the unit target while iterating" >/dev/null
+  local e1; e1="$(mt 2026-10-24T07:01:00Z)"
+  eq "morning: the first tick from report_at writes it and wakes once" "$(tkn "$e1" morning_report):$([ -s "$MR" ] && echo written)" "1:written"
+  eq "morning: the wake names the repos with new lessons" "$(printf '%s' "$e1" | jq -sc '[.[][]? | select(.type == "morning_report") | .expertise] | first')" '["/work/app-api"]'
   eq "morning: once per date" "$(tkn "$(mt 2026-10-24T09:00:00Z)" morning_report)" 0
+  "$SCRIPTS/expertise.sh" mark /work/app-api "$("$SCRIPTS/expertise.sh" due | jq -r '.[0].through')"
+  eq "morning: no repo is named once its lessons are in a PR" "$(mt 2026-10-25T08:00:00Z | jq -sc '[.[][]? | select(.type == "morning_report") | .expertise] | first')" '[]'
   gcfg; eq "morning: never without report_at" "$(tkn "$(mt 2026-10-25T08:00:00Z)" morning_report)" 0
 }
 

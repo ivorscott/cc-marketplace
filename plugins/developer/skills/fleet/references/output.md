@@ -799,8 +799,10 @@ Under `fleet run`: a team's tester finished with outcome Failed. Once per tester
 ### wake morning_report
 
 ```
-Morning report <YYYY-MM-DD>: <path>. Relay it as it is.
+Morning report <YYYY-MM-DD>: <path>. Relay it as it is. Expertise files are due for <repo, …>: do SKILL.md route H after relaying it.
 ```
+
+The second sentence only when a repo has lessons newer than its last expertise PR.
 
 
 ### wake parked_reminder
