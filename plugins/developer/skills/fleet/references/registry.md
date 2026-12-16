@@ -99,8 +99,8 @@ still finds them. `metrics.sh` reads the log.
 keys (`name|id`), opened PRs, the archive week, `PR@sha` ready, merged PRs, disk state, repos without a team, the newest
 comment dealt with per issue (`comments_seen`), the comment that did not reach its lead (`comments_waiting`) and the PRs of
 retired teams seen merged or closed (`retired_pr_closed`)) so each event is emitted once.
-Deleting it replays the current events. Beside it: `queue.json`, the merge queue tick built last (`{at, sig, queue}`,
-reused by `status` for a minute while the rows' PRs and sign-offs are unchanged), `notices.log` (each wake's reply
+Deleting it replays the current events. Beside it: `queue.json`, the merge queue tick built last (`{at, queue}`,
+rebuilt by every `status` run), `notices.log` (each wake's reply
 and what it is about, dropped once handled), `config.warned` (the config.toml checksum tick last warned about) and
 `herdr_meta.refused` (the herdr version that refused the panel metadata).
 

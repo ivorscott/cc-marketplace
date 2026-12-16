@@ -76,6 +76,17 @@ tick_ready() { # pr_ready needs the tester's sign-off at the PR head, green chec
   eq "pr_ready: a new head is not ready until the tester signs it" "$(tkn "$(tk)" pr_ready)" 0
 }
 
+tick_ready_push() { # a Ready team whose PR gets a new push: one status run drops it from the table, the merge list and Needs you
+  tk_fresh readypush; tk_team rp 55; tk_pr 55 OPEN MERGEABLE "$TK_GREEN" abc1234def
+  "$REG" signoff rp/tester https://github.com/acme/app/pull/55 abc1234 >/dev/null
+  jq -s . "$TK_GHD/55.json" >"$TK_GHD/list.json"
+  local st="$SCRIPTS/status.sh" before after
+  before="$(FLEET_STATUS_LOCAL=1 FLEET_GH="$TKD/gh-shim" "$st" 2>/dev/null)"
+  tk_pr 55 OPEN MERGEABLE "$TK_GREEN" abc9999new; jq -s . "$TK_GHD/55.json" >"$TK_GHD/list.json"
+  after="$(FLEET_STATUS_LOCAL=1 FLEET_GH="$TKD/gh-shim" "$st" 2>/dev/null)"
+  eq "status: a Ready PR is in the merge list and Needs you, then one run after a push has neither"     "$(printf '%s' "$before" | grep -c 'merge the PR\|^| 1 |'):$(printf '%s' "$after" | grep -c 'merge the PR\|^| 1 |')" "2:0"
+}
+
 tick_one_signoff() { # one sign-off rule (Q17): a sign-off names its PR, so it never makes the team's other PR ready
   tk_fresh onesign; tk_team os 91; "$REG" add-pr os/builder https://github.com/acme/app/pull/92 >/dev/null
   tk_pr 91 OPEN MERGEABLE "$TK_GREEN" aaa1111def; tk_pr 92 OPEN MERGEABLE "$TK_GREEN" bbb2222def
@@ -319,6 +330,7 @@ tick_suite() {
   tick_loop
   tick_lock
   tick_ready
+  tick_ready_push
   tick_merge
   tick_slot
   tick_stalled

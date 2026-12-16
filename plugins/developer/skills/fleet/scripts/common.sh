@@ -652,18 +652,10 @@ PR_DEFS='def pr_signoff($rows; $team; $url): [$rows[] | select(type == "object" 
        (if pr_held then "held" else empty end)];
   def pr_missing($signoff; $nociok; $comment): pr_missing($signoff; $nociok) + (if $comment == true then ["comment not answered"] else [] end);
   '
-# The merge queue as tick built it last: queue.json in the state dir, {at, sig, queue}. status reuses it while it is
-# under QUEUE_FRESH_SECS (60) old and sig, a hash of what the queue is built from on the rows (each row's PR, signed
-# SHA, issue, branch and open comment), is unchanged; otherwise it runs queue.sh and keeps the result. GitHub is read at most once a
-# minute for it, however often status runs.
+# The merge queue as the last status or tick built it: queue.json in the state dir, {at, queue}. Every status and tick
+# runs queue.sh and keeps the result, so the merge list, the ready line and Needs you come from one fresh check;
+# boot, park and retire replies fall back to this file.
 queue_file() { printf '%s\n' "$FLEET_STATE_DIR/queue.json"; }
-queue_sig() {
-  { "$FLEET_SCRIPTS/registry.sh" list | jq -c '[.[] | select(.status != "Retired") | [.name, (.pr // ""), (.signoff.sha? // ""), (.issue // ""), (.branch // ""), (.comment_open // "")]] | sort'
-    holds_json
-    # The other machines' PRs and whether their summaries call them ready (status passes what it read in FLEET_PEERS_JSON):
-    # a queue kept before a peer's summary changed must not be reused.
-    printf '%s' "${FLEET_PEERS_JSON:-[]}" | jq -c '[.[]? | select(.summary != null) | [.machine, (.summary[] | select((.pr // "") != "") | [.pr, (.s // ""), (.r // false)])]] | sort' 2>/dev/null || true; } | cksum | awk '{ print $1 }'
-}
 # Holds: a ready PR the owner keeps back on purpose. holds.json in the state dir, {"<pr url>": {note, at}}; this machine
 # only. A held PR is not ready: the queue, status and the morning report list it as on hold with its note, tick sends
 # no pr_ready for it, and the overlap check ignores it (new work branches from main; the held PR catches up later).
@@ -686,16 +678,11 @@ hold_clear() { # hold_clear <pr url>: 0 when it was held, 1 when it was not
 }
 queue_write() { # queue_write <queue JSON>
   local f tmp; f="$(queue_file)"; tmp="$(mktemp "$f.XXXXXX" 2>/dev/null)" || return 0
-  if jq -c --arg at "${FLEET_NOW:-$(now)}" --arg sig "$(queue_sig)" '{at: $at, sig: $sig, queue: .}' <<<"$1" >"$tmp" 2>/dev/null; then mv "$tmp" "$f"; else rm -f "$tmp"; fi
+  if jq -c --arg at "${FLEET_NOW:-$(now)}" '{at: $at, queue: .}' <<<"$1" >"$tmp" 2>/dev/null; then mv "$tmp" "$f"; else rm -f "$tmp"; fi
 }
-# fleet_queue: the merge queue (queue.sh's JSON), the kept one while it is fresh, else built again and kept.
+# fleet_queue: the merge queue (queue.sh's JSON), built again on every call and kept.
 fleet_queue() {
-  local f q; f="$(queue_file)"
-  if [ -s "$f" ] && q="$(jq -ce --arg now "${FLEET_NOW:-$(now)}" --arg sig "$(queue_sig)" --argjson fresh "$(const_int QUEUE_FRESH_SECS 60)" '
-      (($now | fromdateiso8601) - (.at | fromdateiso8601)) as $age | select(.sig == $sig and $age >= 0 and $age < $fresh) | .queue' "$f" 2>/dev/null)"; then
-    printf '%s\n' "$q"; return 0
-  fi
-  q="$("$FLEET_SCRIPTS/queue.sh")" || return 1
+  local q; q="$("$FLEET_SCRIPTS/queue.sh")" || return 1
   queue_write "$q"; printf '%s\n' "$q"
 }
 # fleet_summary: this machine's teams as one compact JSON array, the body of its Linear summary document (linear.sh
