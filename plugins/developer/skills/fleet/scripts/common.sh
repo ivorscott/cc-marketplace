@@ -189,8 +189,8 @@ warn_free_gb() { cfg_int warn_free_gb 75; }
 lease_hours() { cfg_int lease_hours 2; }
 
 # archive_after_days: how long a Retired row (with no open escalation)
-# stays in the live registry before `registry.sh archive` moves it to fleet-archive.json (default 0 = at once).
-archive_after_days() { cfg_int archive_after_days 0; }
+# stays in the live registry before `registry.sh archive` moves it to fleet-archive.json (default 1).
+archive_after_days() { cfg_int archive_after_days 1; }
 
 # parked_remind_hours: how often tick reminds the owner of an escalation parked for them (default 6).
 parked_remind_hours() { cfg_int parked_remind_hours 6; }

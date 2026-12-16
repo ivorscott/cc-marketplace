@@ -244,7 +244,7 @@ their defaults, and a key it does not list is ignored with one warning.
 | `installs` | unset | `allow`: agents install what the work needs and list it |
 | `public_repos`, `private_repos` | unset | Which repos the redact check covers |
 | `parked_remind_hours` | 6 | How often a question parked for you is repeated |
-| `archive_after_days` | 0 | When retired rows move to the archive |
+| `archive_after_days` | 1 | When retired rows move to the archive |
 | `brief_idle_secs` | 60 | How long a brief waits for an idle agent |
 | `scrub_env` | unset | Extra variables unset in every agent pane |
 | `tick_secs` | 300 | The loop's interval |

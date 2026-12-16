@@ -64,7 +64,7 @@ with a warning, so it cannot block other writes; `escalate`, `resolve` and `reti
 
 `registry.sh archive` (run after every `retire.sh`, and by tick weekly and whenever `fleet.json` passes 512 KB, the
 `REGISTRY_CAP_KB` constant) moves Retired rows to `fleet-archive.json` in the state dir once no escalation is open and
-`archive_after_days` (config.toml, default 0) have passed since `ended`. No script passes the registry's JSON in argv
+`archive_after_days` (config.toml, default 1) have passed since `ended`. No script passes the registry's JSON in argv
 (`--slurpfile` or stdin), so a large file is slow, never `Argument list too long`.
 `list` and `status` read the live file only; `get --archived <name>` and `list --with-archived` read both.
 ## Who may write what
