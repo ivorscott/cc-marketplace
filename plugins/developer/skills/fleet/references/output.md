@@ -324,18 +324,6 @@ Resolved <id> for <team/role>: <decision>.
 agent that has it open (the lead first); an id open on more than one agent is an error that names them. An id is
 `<timestamp>-<n>`, n counted over every escalation of that second in the registry, so it is unique.
 
-### debrief
-
-`debrief.sh` (internal):
-
-```
-<team> (<outcome>): <role>: <lesson>; <role>: lesson due
-
-Discovered work: <text> (<team/role>); …
-```
-
-One line per team with retired rows still in the live registry; `Nothing to debrief.` when there is none.
-
 ### metrics
 
 `metrics.sh` (internal; the weekly summary wake is gone in 5.0):
@@ -811,8 +799,10 @@ Under `fleet run`: a team's tester finished with outcome Failed. Once per tester
 ### wake morning_report
 
 ```
-Morning report <YYYY-MM-DD>: <path>. Relay it as it is.
+Morning report <YYYY-MM-DD>: <path>. Relay it as it is. Expertise files are due for <repo, …>: do SKILL.md route H after relaying it.
 ```
+
+The second sentence only when a repo has lessons newer than its last expertise PR.
 
 
 ### wake parked_reminder
@@ -917,15 +907,5 @@ measure the line ends after the warning.
 ```
 Alert: <what happened>. <next step>.
 ```
-
-### archived
-
-```
-Registry: moved <n> Retired rows without lessons to fleet-archive.json (fleet.json was <k> KB, over 512 KB).
-```
-
-A notice (shown once by `status`), when tick found `fleet.json` over the size cap and `registry.sh archive` moved
-Retired rows that had no lessons yet, each with the lesson `Archived <date> without a debrief (fleet.json over 512
-KB)`.
 
 The text of every alert the loop sends (`notify`, and `alert_cmd` to your phone).

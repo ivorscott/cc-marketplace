@@ -30,7 +30,7 @@ tm_row() { # tm_row <team/role> <tier> <status> [extra json]
 tm_wt() { # tm_wt <repo> <branch>: a pushed worktree of <repo>, its path printed
   local w="$T/tm-wt/${2//\//-}"; rm -rf "$w"; git -C "$1" worktree add -q -b "$2" "$w" >/dev/null 2>&1; git -C "$w" push -q origin "$2" 2>/dev/null; printf '%s' "$w"
 }
-tm_status() { "$REG" list --team "$1" | jq -r '[.[].status] | unique | join(",")'; }
+tm_status() { "$REG" list --team "$1" --with-archived | jq -r '[.[].status] | unique | join(",")'; }
 
 teams_boot() {
   tm_state boot; local R="$T/tm-boot-repo" rc n bf w
@@ -147,7 +147,7 @@ teams_retire() {
   # open escalations close at retire
   TM_REPO="$R" tm_row rt-e/lead Lead Working; "$REG" escalate rt-e/lead P1 "which port?" 80 81 >/dev/null 2>&1
   "$SCRIPTS/retire.sh" rt-e >/dev/null 2>&1
-  eq "retire: open escalations close with 'closed at retire'" "$("$REG" escalations --open --team rt-e | jq length):$("$REG" escalations --team rt-e | jq -r '.[0].resolution')" "0:closed at retire"
+  eq "retire: open escalations close with 'closed at retire'" "$("$REG" get --archived rt-e/lead | jq -r '[.escalations[] | select(.resolved_at == null)] | length'):$("$REG" get --archived rt-e/lead | jq -r '.escalations[0].resolution')" "0:closed at retire"
   # Linear: Shipped moves the issue to Done once its PR merged; Abandoned puts it back in Todo
   tm_linear; export FLEET_GH="$QD/gh-shim"; rm -f "$QGHD"/*.json
   qpr app-api 90 fleet/dev-1-x main 2026-10-29T08:00:00Z '["a.go"]' "Fixes DEV-1"; jq '.state = "MERGED"' "$QGHD/app-api-90.json" >"$T/tm-m.json" && mv "$T/tm-m.json" "$QGHD/app-api-90.json"

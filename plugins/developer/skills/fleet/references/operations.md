@@ -342,8 +342,8 @@ nothing changes. With it:
   the tools the repo's `fleet-env.json` names and tells them to pass the cluster name
   `fleet-<team>` explicitly. The team kubeconfig's single context is renamed `fleet-<team>`.
 
-`registry.sh archive` runs after every retire: Retired rows with lessons written and no open
-escalation move to `fleet-archive.json` (`archive_after_days`, default 0); the rest stay for the debrief.
+`registry.sh archive` runs after every retire: Retired rows with no open
+escalation move to `fleet-archive.json` (`archive_after_days`, default 0).
 `registry.sh get --archived` and `list --with-archived` still find archived rows.
 
 ## Blocked-prompt policy

@@ -188,7 +188,7 @@ warn_free_gb() { cfg_int warn_free_gb 75; }
 # lease can be taken over (default 2).
 lease_hours() { cfg_int lease_hours 2; }
 
-# archive_after_days: how long a Retired row (with its lessons written and no open escalation)
+# archive_after_days: how long a Retired row (with no open escalation)
 # stays in the live registry before `registry.sh archive` moves it to fleet-archive.json (default 0 = at once).
 archive_after_days() { cfg_int archive_after_days 0; }
 
@@ -559,24 +559,24 @@ usage_backoff_until() { jq -r '.usage_until // 0' "$(tick_state_file)" 2>/dev/nu
 # ev_log <type> [team=T] [name=N] [issue=I] [pr=URL] [sha=S] [detail=SHORT REASON]
 # {at, type, team, name, issue, pr, sha, detail}; empty values are null. detail is a short reason (cut
 # at 120 characters), never brief text and never the Linear key; any other key is ignored. The one exception is
-# issue_done, which also takes outcome, summary and lessons (what a debrief reads after a row is cleared). One `>>`
+# issue_done, which also takes outcome and summary (what the retire step reads after a row is cleared). One `>>`
 # write. A write that fails is a warning, never a failure of the caller.
 events_file() { printf '%s\n' "$FLEET_STATE_DIR/events.jsonl"; } # no override: every path comes from FLEET_STATE_DIR
 ev_log() {
   local type="$1" kv k v line f; shift
-  local a_team="" a_name="" a_issue="" a_pr="" a_sha="" a_detail="" a_outcome="" a_summary="" a_lessons=""
+  local a_team="" a_name="" a_issue="" a_pr="" a_sha="" a_detail="" a_outcome="" a_summary=""
   for kv in "$@"; do
     k="${kv%%=*}"; v="${kv#*=}"
     case "$k" in
       team) a_team="$v" ;; name) a_name="$v" ;; issue) a_issue="$v" ;; pr) a_pr="$v" ;; sha) a_sha="$v" ;;
       detail) a_detail="${v:0:120}" ;;
-      outcome) a_outcome="${v:0:40}" ;; summary) a_summary="${v:0:300}" ;; lessons) a_lessons="${v:0:2000}" ;;
+      outcome) a_outcome="${v:0:40}" ;; summary) a_summary="${v:0:300}" ; ;;
     esac
   done
   line="$(jq -nc --arg at "${FLEET_NOW:-$(now)}" --arg type "$type" --arg team "$a_team" --arg name "$a_name" --arg issue "$a_issue" \
-    --arg pr "$a_pr" --arg sha "$a_sha" --arg detail "$a_detail" --arg outcome "$a_outcome" --arg summary "$a_summary" --arg lessons "$a_lessons" \
+    --arg pr "$a_pr" --arg sha "$a_sha" --arg detail "$a_detail" --arg outcome "$a_outcome" --arg summary "$a_summary" \
     '{at: $at, type: $type, team: $team, name: $name, issue: $issue, pr: $pr, sha: $sha, detail: $detail}
-      + (if $type == "issue_done" then {outcome: $outcome, summary: $summary, lessons: $lessons} else {} end)
+      + (if $type == "issue_done" then {outcome: $outcome, summary: $summary} else {} end)
       | with_entries(if .value == "" then .value = null else . end)')" || return 0
   f="$(events_file)"
   { mkdir -p "$(dirname "$f")" && printf '%s\n' "$line" >>"$f"; } 2>/dev/null || warn "cannot write the event log $f"
@@ -1422,10 +1422,9 @@ render_line() {
     claim_takeover) if [ -n "${L_merged:-}" ]; then printf '%s taken over by %s after its PR merged; nothing to do, retire %s.\n' "${L_issue:-}" "${L_machine:-}" "${L_team:-}"
                     else printf '%s taken over by %s. Stop or hand off %s.\n' "${L_issue:-}" "${L_machine:-}" "${L_team:-}"; fi ;;
     slot_free) printf 'Slot free (%s of %s teams running%s). Pick the next issue and boot it.\n' "${L_live:-?}" "${L_target:-?}" "${L_fixing:+, $L_fixing fixing}" ;;
-    morning_report) printf 'Morning report %s: %s. Relay it as it is.\n' "${L_date:-}" "${L_path:-}" ;;
+    morning_report) printf 'Morning report %s: %s. Relay it as it is.%s\n' "${L_date:-}" "${L_path:-}" "${L_expertise:+ Expertise files are due for $L_expertise: do SKILL.md route H after relaying it.}" ;;
     slim) printf 'Slim: %s.%s%s\n' "${L_state:-off}" "${L_backup:+ Backup at $L_backup.}" "${L_replaced:+ Replaced $L_replaced.}" ;;
     slim_status) printf 'Slim: %s. herdr Claude integration: %s. Offer: %s.\n' "${L_slim:-off}" "${L_integration:-missing}" "${L_offer:-done}" ;;
-    debrief) printf '%s (%s): %s\n' "${L_team:-}" "${L_outcome:-}" "${L_lessons:-}" ;;
     discovered) printf 'Discovered work: %s\n' "${L_work:-}" ;;
     report) printf 'Report: %s\n' "${L_path:-}" ;;
     no_prs) printf 'No PRs in the last %s.\n' "${L_since:-7d}" ;;
@@ -1436,8 +1435,6 @@ render_line() {
     redact) if [ -n "${L_skipped:-}" ]; then printf 'Redact check %s: skipped (private repo).\n' "${L_range:-}"
             else printf 'Redact check %s: %s matches.\n' "${L_range:-}" "${L_count:-0}"; fi ;;
     no_envs) printf 'No team environments.\n' ;;
-    nothing_to_debrief) printf 'Nothing to debrief.\n' ;;
-    archived) printf 'Registry: moved %s Retired rows without lessons to fleet-archive.json (fleet.json was %s KB, over %s KB).\n' "${L_n:-0}" "${L_kb:-?}" "${L_cap:-512}" ;;
     *) warn "render_line: no entry '$e'"; return 1 ;;
   esac
 }
@@ -1505,7 +1502,8 @@ render_notice() {
     main_red) render_line event event="Main red" name="$name" what="$(jq -r '.detail // "CI on the default branch failed"' <<<"$e")" next="Look at the run; the teams keep working" ;;
     signoff_failed) render_line event event="Sign-off failed" name="$name" what="the tester finished without signing the PR head off" next="Its lead has the report; the other teams are not affected" ;;
     status_changed) jq -r 'if (.ready // "") != "" then "Ready to merge: \(.ready)." else empty end' <<<"$e" ;;
-    morning_report) render_line morning_report date="$(jq -r '.date // ""' <<<"$e")" path="$(jq -r '.path // ""' <<<"$e")" ;;
+    morning_report) render_line morning_report date="$(jq -r '.date // ""' <<<"$e")" path="$(jq -r '.path // ""' <<<"$e")" \
+      expertise="$(jq -r '(.expertise // []) | map(split("/") | last) | join(", ")' <<<"$e")" ;;
     parked_reminder)
       printf 'Still parked for you: %s %s: %s Say "decide".\n' "$name" "$(jq -r .severity <<<"$e")" "$(jq -r "$RENDER_DEFS"'.message | short(100) | sentence' <<<"$e")" ;;
     escalation)
