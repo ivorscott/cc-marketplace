@@ -37,8 +37,7 @@
 #   registry.sh env-set <team> key=value ...               update a team environment
 #   registry.sh env-get <team>
 #   registry.sh env-release <team>                         mark the environment Down, freeing its slot
-#   registry.sh archive                                    move Retired rows to fleet-archive.json (lessons written, no open escalation, ended archive_after_days ago;
-#                                                          past the 512 KB size cap, also the rows with no lessons)
+#   registry.sh archive                                    move Retired rows to fleet-archive.json (no open escalation, ended archive_after_days ago)
 #   registry.sh orchestrator here [--transcript PATH]   the Orchestrator registers its pane; prints the row and `wakes` (the log to follow)
 #   registry.sh pref <key> [value]                         a fleet-wide choice (the top-level `prefs`): print it (nothing
 #                                                          when unset), or set it
@@ -343,29 +342,22 @@ case "$cmd" in
         else . end)'
     ;;
   archive)
-    # Retired rows leave the live file once their lessons exist (debrief reads rows with an outcome
-    # and no lessons, so those stay) and no escalation is open, archive_after_days after they ended.
-    # Past the size cap (fleet.json over REGISTRY_CAP_KB, 512) the Retired rows with no lessons go too, each with the
-    # lesson "Archived <date> without a debrief (fleet.json over 512 KB)": every command reads the whole file, and
-    # one that only grows ends up slowing all of them.
+    # Retired rows leave the live file when no escalation is open, archive_after_days after they ended: every
+    # command reads the whole file, and one that only grows ends up slowing all of them.
     # The archive is written and verified first, then the rows are removed, so a failure between the
     # two leaves a row in both files and the next run finishes the move.
     lock
-    days="$(archive_after_days)"; cap="$(const_int REGISTRY_CAP_KB 512)"; at="${FLEET_NOW:-$(now)}"; over=false
-    [ "$(wc -c <"$FLEET_REGISTRY" | tr -d ' ')" -le $((cap * 1024)) ] || over=true
-    lesson="Archived $(jq -rn --arg t "$at" '$t | fromdateiso8601 | strftime("%d %b %Y") | sub("^0"; "")') without a debrief (fleet.json over $cap KB)"
-    moved="$(jq -c --argjson d "$days" --arg now "$at" --argjson over "$over" "$ESC_DEFS"'
+    days="$(archive_after_days)"; at="${FLEET_NOW:-$(now)}"
+    moved="$(jq -c --argjson d "$days" --arg now "$at" "$ESC_DEFS"'
       [.agents | to_entries[] | select(.value.status == "Retired"
-        and (((.value.lessons // "") != "") or $over)
         and ([.value | escs[] | select(.resolved_at == null)] | length == 0)
         and ((.value.ended // "") != "" and (($now | fromdateiso8601) - (.value.ended | fromdateiso8601)) >= ($d * 86400)))
         | .key]' "$FLEET_REGISTRY")"
     if [ "$moved" != "[]" ]; then
       [ -f "$ARCHIVE" ] || printf '{"agents":{}}\n' >"$ARCHIVE"
       tmp="$(mktemp "$ARCHIVE.XXXXXX")"
-      jq --slurpfile names <(printf '%s' "$moved") --slurpfile live "$FLEET_REGISTRY" --arg l "$lesson" '$names[0] as $names
-        | .agents += ($live[0].agents | with_entries(select(.key | IN($names[]))
-            | if (.value.lessons // "") == "" then .value.lessons = $l else . end))' "$ARCHIVE" >"$tmp" &&
+      jq --slurpfile names <(printf '%s' "$moved") --slurpfile live "$FLEET_REGISTRY" '$names[0] as $names
+        | .agents += ($live[0].agents | with_entries(select(.key | IN($names[]))))' "$ARCHIVE" >"$tmp" &&
         jq -e --slurpfile names <(printf '%s' "$moved") '. as $a | $names[0] | all(. as $n | $a.agents[$n] != null)' "$tmp" >/dev/null ||
         { rm -f "$tmp"; die "archive write failed; $FLEET_REGISTRY left unchanged"; }
       mv "$tmp" "$ARCHIVE"
@@ -436,15 +428,15 @@ case "$cmd" in
       die "no live rows for team '$team'"
     jq -e --arg t "$team" '[.agents[] | select(.team == $t and .status == "Parked")] | length == 0' "$FLEET_REGISTRY" >/dev/null ||
       die "team '$team' is parked; unpark it first"
-    # The old issue's outcome, summary and lessons are written to the event log before the rows are cleared:
-    # the debrief reads these events, not rows that no longer hold them.
+    # The old issue's outcome and summary are written to the event log before the rows are cleared:
+    # the retire step reads these events, not rows that no longer hold them.
     jq -c --arg t "$team" '.agents[] | select(.team == $t and .status != "Retired" and .tier != "Orchestrator"
-        and ((.outcome // "") != "" or (.summary // "") != "" or (.lessons // "") != ""))
-      | [.name, (.issue // ""), (.outcome // ""), (.summary // ""), (.lessons // ""), (.pr // "")]' "$FLEET_REGISTRY" |
+        and ((.outcome // "") != "" or (.summary // "") != ""))
+      | [.name, (.issue // ""), (.outcome // ""), (.summary // ""), (.pr // "")]' "$FLEET_REGISTRY" |
       while IFS= read -r line; do
         ev_log issue_done team="$team" name="$(printf '%s' "$line" | jq -r '.[0]')" issue="$(printf '%s' "$line" | jq -r '.[1]')" \
-          outcome="$(printf '%s' "$line" | jq -r '.[2]')" summary="$(printf '%s' "$line" | jq -r '.[3]')" lessons="$(printf '%s' "$line" | jq -r '.[4]')" \
-          pr="$(printf '%s' "$line" | jq -r '.[5]')"
+          outcome="$(printf '%s' "$line" | jq -r '.[2]')" summary="$(printf '%s' "$line" | jq -r '.[3]')" \
+          pr="$(printf '%s' "$line" | jq -r '.[4]')"
       done
     # One update for every row: a half-moved team would be worse than an unmoved one.
     # claimed_by follows the new issue: the claim next.sh made, or none when it moved the team unclaimed (tick's
@@ -453,7 +445,7 @@ case "$cmd" in
       .agents |= with_entries(
         if .value.team == $t and .value.status != "Retired" and .value.tier != "Orchestrator" then
           .value |= (
-            del(.outcome, .summary, .done_at, .signoff, .pr, .prs, .lessons, .nudged_at, .comment_open, .comment_signed, .comment_answer)
+            del(.outcome, .summary, .done_at, .signoff, .pr, .prs, .nudged_at, .comment_open, .comment_signed, .comment_answer)
             | norm | esc_close("closed at next"; $now)
             | derive | .issue = $i | .assignment = $a
             | (if $u != "" then .issue_url = $u else del(.issue_url) end)

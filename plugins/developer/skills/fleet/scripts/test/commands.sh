@@ -267,6 +267,18 @@ commands_growth() { # the counts 5.0 cut to: growing one is a decision, made in 
   eq "growth: the skill README stays under 400 lines" "$([ "$(wc -l <"$SCRIPTS/../README.md")" -lt 400 ] && echo yes)" yes
 }
 
+commands_expertise() { # expertise.sh check: the cap holds and an append-only rewrite is refused
+  local d="$T/expertise" f="$SCRIPTS/expertise.sh" i
+  mkdir -p "$d"
+  printf '# lead\n## Do\n- a\n- b\n## Don'"'"'t\n- c\n## Know\n- d\n## Changelog\n- x\n' >"$d/cur.md"
+  sed 's/^- d$/- d\n- e/' "$d/cur.md" >"$d/append.md"
+  sed 's/^- b$/- b2/;/^- c$/d' "$d/cur.md" >"$d/cut.md"
+  { cat "$d/cur.md"; for i in $(seq 50); do echo "- line $i"; done; } >"$d/big.md"
+  eq "expertise: an append-only rewrite is refused" "$("$f" check "$d/cur.md" "$d/append.md" 2>&1 | grep -c append-only)" 1
+  eq "expertise: a rewrite over the cap is refused" "$("$f" check "$d/cur.md" "$d/big.md" 2>&1 | grep -c cap)" 1
+  check "expertise: a rewrite that cuts a line and stays under the cap passes" "$f" check "$d/cur.md" "$d/cut.md"
+}
+
 commands_suite() {
   commands_growth
   GD="$HERE/golden"
@@ -275,6 +287,7 @@ commands_suite() {
   commands_run
   commands_candidates
   commands_hold
+  commands_expertise
   commands_queue
   commands_morning
   commands_claims

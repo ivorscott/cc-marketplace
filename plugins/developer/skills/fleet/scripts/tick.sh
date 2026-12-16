@@ -1252,17 +1252,10 @@ step_prune() {
 step prune step_prune
 
 # --- archive: weekly, and on every tick that finds fleet.json over the size cap ----------------------------------
-# Past the cap (REGISTRY_CAP_KB, 512) `registry.sh archive` also moves the Retired rows with no lessons; when it did,
-# one notice says how many (a reply line, not a wake).
 step_archive() {
   week="$(date +%G-W%V)"; cap_kb="$(const_int REGISTRY_CAP_KB 512)"; reg_kb=$((($(wc -c <"$FLEET_REGISTRY" | tr -d ' ') + 1023) / 1024))
   if [ "$(jq -r '.archive_week // ""' "$STATE_FILE")" != "$week" ] || [ "$reg_kb" -gt "$cap_kb" ]; then
-    if moved="$("$registry" archive 2>/dev/null)"; then
-      if [ "$reg_kb" -gt "$cap_kb" ]; then
-        n="$(jq --slurpfile m <(printf '%s' "$moved") '. as $a | [$m[0][] | $a.agents[.].lessons // "" | select(test("^Archived .* without a debrief \\(fleet.json over"))] | length' "$FLEET_ARCHIVE" 2>/dev/null || echo 0)"
-        [ "${n:-0}" = 0 ] || notice_add "$(render_line archived n="$n" kb="$reg_kb" cap="$cap_kb")" '{"type": "archived"}'
-      fi
-    else warn "archive failed"; fi
+    "$registry" archive >/dev/null 2>&1 || warn "archive failed"
     st_upd --arg w "$week" '$st + {archive_week: $w}'
   fi
 }

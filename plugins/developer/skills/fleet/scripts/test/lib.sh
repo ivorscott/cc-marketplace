@@ -233,7 +233,7 @@ gfix() {
       row("build-old/lead"; "Lead"; "Parked"; "go-lead"; "pgo1") + {model: "opus", issue: "DEV-9", parked_reason: "park", parked_at: "2026-10-23T18:00:00Z"},
       row("build-old/builder"; "Worker"; "Parked"; "go-builder"; "pgo2") + {model: "sonnet", issue: "DEV-9", parked_reason: "park", parked_at: "2026-10-23T18:00:00Z"},
       row("build-done/lead"; "Lead"; "Retired"; "gd-lead"; "pgd1") + {outcome: "Shipped", ended: "2026-10-24T06:00:00Z", discovered: [{message: "flaky smoke test", at: "2026-10-24T05:00:00Z"}]},
-      row("build-done/builder"; "Worker"; "Retired"; "gd-builder"; "pgd2") + {outcome: "Partial", ended: "2026-10-24T06:00:00Z", lessons: "push before done"}
+      row("build-done/builder"; "Worker"; "Retired"; "gd-builder"; "pgd2") + {outcome: "Partial", ended: "2026-10-24T06:00:00Z"}
     ] | map({(.name): .}) | add),
     envs: {"build-api": {cluster: "fleet-build-api", state: "Up", slot: 0, http_port: 8080, https_port: 8443, updated_at: "2026-10-24T08:00:00Z"}}}' >"$FLEET_REGISTRY"
   cat >"$FLEET_STATE_DIR/events.jsonl" <<'J'

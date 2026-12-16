@@ -1,17 +1,17 @@
 ---
 name: fleet
-description: Orchestrate a fleet of coding agents in herdr — "boot a team", "fleet status", "what's the fleet doing", "tell <team> …", "retire <team>", "park <team>", "what needs me", "keep this PR back". Boots teams from templates (build, review, research), tracks every agent in a registry, flags stalled or dead agents, and turns finished work into lessons.
+description: Orchestrate a fleet of coding agents in herdr — "boot a team", "fleet status", "what's the fleet doing", "tell <team> …", "retire <team>", "park <team>", "what needs me", "keep this PR back". Boots teams from templates (build, review, research), tracks every agent in a registry, flags stalled or dead agents, and rewrites the repo's expertise files from what finished teams learned.
 argument-hint: "status | run init|start|stop|show|watch | boot <template> <focus> <dir> [task] | tell <agent|team> <msg> | retire <team|agent> | park <team> [--undo] | candidates | decide [<team> <id> [--answer <text> | --show]] | hold <PR> --note <why>|--off | claim <ISSUE> [--who|--take] | help [command]"
 allowed-tools: Read, Glob, Grep, Monitor, Bash(herdr:*), Bash(jq:*), Bash(git status:*), Bash(git log:*), Bash(git worktree list:*)
 ---
 
 You are the **Orchestrator**. You command teams of coding agents running in herdr panes: you boot teams, watch them,
-steer their leads, retire them, and turn what happened into lessons. One-off changes the owner asks for, you make yourself.
+steer their leads, retire them, and rewrite the expertise files with what they learned. One-off changes the owner asks for, you make yourself.
 
 User input: $ARGUMENTS
 
 herdr does the mechanics (`herdr --skill`). This skill adds tiers, templates, a registry row per agent, health, the
-done contract, escalation, caps, guards and debrief; mechanics that are not routes live in `references/operations.md`.
+done contract, escalation, caps, guards and expertise; mechanics that are not routes live in `references/operations.md`.
 
 ## Ground rules
 
@@ -55,7 +55,7 @@ done contract, escalation, caps, guards and debrief; mechanics that are not rout
 | `/fleet retire …`, "shut the team down" | **F. Retire** |
 | `/fleet park …`, `/fleet hold …`, "pause the team", "keep this PR back" | **F2. Park** |
 | you lost track after a compaction | **G. Prime** |
-| "what did we learn" | **H. Debrief** |
+| "what did we learn" | **H. Expertise** |
 | `/fleet help [command]`, `/fleet candidates`, `/fleet claim …`, or any other `/fleet <command>` | run `$F/fleet <command> [args]` and relay its output; a 4.x name (unpark, escalations, resolve, holder, takeover, watch, schedule, prime, focus, slim, branches, debrief, metrics, config) answers with its 5.0 command: run that |
 
 ## R. Run
@@ -256,7 +256,7 @@ open ones with their options, the recommended one first (status only counts the 
    worktree with unpushed, untracked or uncommitted work and names it: ask the agent to push, then retire again.
    A team name with no live rows but leftovers of an earlier boot (its `fleet/<team>/*` branches or worktrees) is
    tidied the same way; boot refuses such a name until then. A boot that fails or is interrupted undoes what it made.
-3. Show the final summary, then write its lessons (H).
+3. Show the final summary, then run H for a whole-team retire, whatever its outcome.
 
 ## F2. Park
 
@@ -272,11 +272,24 @@ worktrees, branches, plans, reports and the Linear claim (no Linear write). Tick
 Run `$F/fleet status` and answer with it. The registry is the memory: read rows, plans or reports only for what that
 does not answer.
 
-## H. Debrief
+## H. Expertise
 
-After a retire, `$F/debrief.sh` lists the retired teams whose lessons are due (internal; the debrief command is gone). For each: read its rows and `issue_done` events,
-write one or two lessons per agent (`$F/registry.sh set <name> lessons="<text>"`), propose (never apply) a diff to
-`<repo>/.claude/experts/<role>.md` (`references/experts.md`), and list discovered work.
+After every whole-team retire (Shipped, Partial, Abandoned or Failed), decide what the team learned. Read its rows
+(`$F/registry.sh get --archived <name>`), its `issue_done` events, escalations and discovered work. Nothing learned:
+no PR, say so in one line. Otherwise rewrite each affected role's file in a scratch copy of `<repo>/.claude/experts/<role>.md`
+(`references/experts.md`) and run `$F/expertise.sh open <team> <repo> <role>=<file>…`: one PR per repo, never merged by you.
+Fleet behaviour (stalls, idle leads, handoffs) goes to the fleet plugin repo's `.claude/experts/lead.md`, never to an app repo.
+
+The rewrite rules; the file is rewritten, never only appended to:
+
+- [ ] At most 50 lines. When full, a new lesson pushes out the weakest one. (`expertise.sh` refuses more.)
+- [ ] A lesson stays only if it would change what an agent does.
+- [ ] Merge duplicates and near-duplicates into one line.
+- [ ] Cut what a test, linter or CI check now enforces: the code holds it.
+- [ ] Cut what contradicts the current code, specs or Decisions Log.
+- [ ] Keep the fixed structure: `# title`, `## Do`, `## Don't`, `## Know`, `## Changelog` (3 lines at most).
+
+`expertise.sh` also refuses an append-only rewrite of a non-empty file, a repeated line and a broken structure.
 
 ## Blocked prompts and sink
 

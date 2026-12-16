@@ -98,14 +98,13 @@ registry_schema() {
 
 registry_archive() {
   rg_root arch
-  rg_inject '{"name":"ca/lead","team":"ca","tier":"Lead","status":"Retired","outcome":"Shipped","lessons":"l","ended":"2020-01-01T00:00:00Z","escalations":[],"discovered":[]}' 2>/dev/null ||
-    { printf '{"agents":{}}\n' >"$FLEET_REGISTRY"; rg_inject '{"name":"ca/lead","team":"ca","tier":"Lead","status":"Retired","outcome":"Shipped","lessons":"l","ended":"2020-01-01T00:00:00Z","escalations":[],"discovered":[]}'; }
-  rg_inject '{"name":"cb/x","team":"cb","tier":"Worker","status":"Retired","outcome":"Shipped","ended":"2020-01-01T00:00:00Z","escalations":[],"discovered":[]}'
-  rg_inject '{"name":"cc/y","team":"cc","tier":"Worker","status":"Retired","outcome":"Shipped","lessons":"l","ended":"2020-01-01T00:00:00Z","escalations":[{"severity":"P1","message":"open","at":"2020-01-01T00:00:00Z"}],"discovered":[]}'
+  rg_inject '{"name":"ca/lead","team":"ca","tier":"Lead","status":"Retired","outcome":"Shipped","ended":"2020-01-01T00:00:00Z","escalations":[],"discovered":[]}' 2>/dev/null ||
+    { printf '{"agents":{}}\n' >"$FLEET_REGISTRY"; rg_inject '{"name":"ca/lead","team":"ca","tier":"Lead","status":"Retired","outcome":"Shipped","ended":"2020-01-01T00:00:00Z","escalations":[],"discovered":[]}'; }
+  rg_inject '{"name":"cc/y","team":"cc","tier":"Worker","status":"Retired","outcome":"Shipped","ended":"2020-01-01T00:00:00Z","escalations":[{"severity":"P1","message":"open","at":"2020-01-01T00:00:00Z"}],"discovered":[]}'
   rg_row cd/z
-  eq "archive: moves Retired rows with lessons and no open escalation" "$("$REG" archive | jq -c 'sort')" '["ca/lead"]'
-  eq "archive: rows without lessons, with an open escalation, or live stay" "$("$REG" list | jq -r '[.[].name] | sort | join(",")')" "cb/x,cc/y,cd/z"
-  eq "archive: get --archived still finds a moved row" "$("$REG" get --archived ca/lead | jq -r .lessons)" l
+  eq "archive: moves Retired rows with no open escalation" "$("$REG" archive | jq -c 'sort')" '["ca/lead"]'
+  eq "archive: rows with an open escalation or live stay" "$("$REG" list | jq -r '[.[].name] | sort | join(",")')" "cc/y,cd/z"
+  eq "archive: get --archived still finds a moved row" "$("$REG" get --archived ca/lead | jq -r .outcome)" Shipped
   eq "archive: a second run moves nothing" "$("$REG" archive)" "[]"
 }
 

@@ -41,7 +41,7 @@ restarted, compacted or replaced agent picks up from the row, not from memory.
 | `cwd`, `target_teams` (the `orchestrator` row) | where the Orchestrator's session runs, recorded by `registry.sh orchestrator here`, which replaces the rest of the row but keeps `target_teams`, the "keep N teams running" goal |
 | `expertise_file` | the role's expertise file, if the repo has one |
 | `started`, `done_at`, `ended` | lifecycle timestamps (UTC) |
-| `outcome`, `summary`, `lessons` | how it ended, its one-line summary, and debrief lessons |
+| `outcome`, `summary` | how it ended and its one-line summary |
 | `updated_at`, `synced_at` | change tracking for the sink |
 
 Beside the rows, the top-level `prefs` object keeps the user's fleet-wide choices, written and read with
@@ -62,13 +62,9 @@ Every registry write is checked: a write that would leave a row malformed (name 
 an array) is refused and the file stays byte-identical. A row already malformed on disk is tolerated
 with a warning, so it cannot block other writes; `escalate`, `resolve` and `retire` repair it.
 
-`registry.sh archive` (run after every `retire.sh`) moves Retired rows to `fleet-archive.json` in the
-state dir once `lessons` is written, no escalation is open, and `archive_after_days` (config.toml,
-default 0) have passed since `ended`. Rows without lessons stay: they are the debrief queue, until `fleet.json` passes
-the size cap (512 KB, the `REGISTRY_CAP_KB` constant): then the Retired rows with no lessons go too, each with the lesson
-`Archived <date> without a debrief (fleet.json over 512 KB)`. Tick checks the size on every tick and archives when it
-is over, besides its weekly run, and one status line says how many rows went
-(`Registry: moved <n> Retired rows without lessons …`). No script passes the registry's JSON in argv
+`registry.sh archive` (run after every `retire.sh`, and by tick weekly and whenever `fleet.json` passes 512 KB, the
+`REGISTRY_CAP_KB` constant) moves Retired rows to `fleet-archive.json` in the state dir once no escalation is open and
+`archive_after_days` (config.toml, default 0) have passed since `ended`. No script passes the registry's JSON in argv
 (`--slurpfile` or stdin), so a large file is slow, never `Argument list too long`.
 `list` and `status` read the live file only; `get --archived <name>` and `list --with-archived` read both.
 ## Who may write what
@@ -89,9 +85,9 @@ mistakes, not against an adversary.
 `{at, type, team, name, issue, pr, sha, detail}` (empty fields are null). Types: `boot`, `brief_delivered`,
 `brief_failed`, `signoff`, `escalation_raised`, `escalation_resolved`, `next`, `pr_opened`, `pr_ready`,
 `pr_merged`, `stalled`, `dead`, `respawned`, `retired`, `parked`, `unparked`, `hold`, `unhold`, `comment_pending`, `comment_answered` and `issue_done`. `detail` is a short reason (cut at 120 characters), never brief text and
-never the Linear key. `issue_done` is the one type with more fields: `outcome`, `summary` and `lessons`, one
-event per row, written by `registry.sh reassign` (`next.sh`) before it clears the old issue's row, so a debrief
-still finds them. `metrics.sh` reads the log.
+never the Linear key. `issue_done` is the one type with more fields: `outcome` and `summary`, one
+event per row, written by `registry.sh reassign` (`next.sh`) before it clears the old issue's row, so the
+retire step still finds them. `metrics.sh` reads the log.
 
 ## Tick state
 
