@@ -1413,7 +1413,7 @@ step_state_rebuild() {
 }
 step state_rebuild step_state_rebuild
 tick_state_write "$(cat "$STATE_FILE")"
-# The merge queue, built once here for every status until the next tick (common.sh fleet_queue).
+# The merge queue, built once per tick (common.sh fleet_queue).
 q_built="$(cat "$QUEUE_FILE" 2>/dev/null || true)"
 if [ -z "$team" ] && q="${q_built:-$("$FLEET_SCRIPTS/queue.sh" 2>/dev/null)}" && [ -n "$q" ]; then queue_write "$q"; fi
 [ "$(jq length "$EVENTS_FILE")" = 0 ] || cat "$EVENTS_FILE"
