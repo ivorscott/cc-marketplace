@@ -60,6 +60,12 @@ tick_ready() { # pr_ready needs the tester's sign-off at the PR head, green chec
   eq "pr_ready: none when the sign-off names another head" "$(tkn "$(tk)" pr_ready)" 0
   "$REG" signoff rd/tester https://github.com/acme/app/pull/51 abc1234 >/dev/null; tk_pr 51 OPEN MERGEABLE "$TK_RED" abc1234def
   eq "pr_ready: none while a check is red" "$(tkn "$(tk)" pr_ready)" 0
+  # only the latest run of each check name counts: a failed or cancelled run that a later run of the same check replaced is not red
+  tk_pr 51 OPEN MERGEABLE '[{"__typename":"CheckRun","name":"docs","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-12-19T23:16:00Z"},{"__typename":"CheckRun","name":"docs","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-20T01:00:00Z"}]' abc1234def
+  eq "pr_ready: an old failed run replaced by a later passing run of the same check is not red" "$(tkn "$(tk)" pr_ready)" 1
+  # a new head SHA, because pr_ready is sent once per head
+  tk_pr 51 OPEN MERGEABLE '[{"__typename":"CheckRun","name":"docs","status":"COMPLETED","conclusion":"CANCELLED","startedAt":"2026-12-19T23:16:00Z"},{"__typename":"CheckRun","name":"docs","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-20T01:00:00Z"}]' abc1234fed
+  eq "pr_ready: a cancelled run replaced by a later completed run of the same check is not red" "$(tkn "$(tk)" pr_ready)" 1
   tk_pr 51 OPEN MERGEABLE "$TK_GREEN" abc1234def "Do not merge until the API ships"
   eq "pr_ready: none while the body says Do not merge" "$(tkn "$(tk)" pr_ready)" 0
   tk_pr 51 OPEN MERGEABLE "$TK_GREEN" abc1234def
