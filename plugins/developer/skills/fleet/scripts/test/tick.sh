@@ -228,6 +228,17 @@ tick_queue() { # the merge queue: oldest first, a Merge-after dependency first, 
   eq "queue: an unsigned PR is not ready" "$(q | jq -r '[.not_ready[] | .url | sub(".*/pull/"; "#")] | index("#3") != null')" true
 }
 
+tick_queue_gone() { # a peer summary row whose PR GitHub no longer lists open is out of the queue and the table; an open one stays
+  qfresh tg
+  qpr app-api 1 fleet/p main 2026-10-24T08:00:00Z '["a.go"]' x
+  local peers pq
+  peers='[{"machine":"m2","name":"Pro","heartbeat":"2026-10-24T09:00:00Z","summary":[{"t":"px","pr":"https://github.com/acme/app-api/pull/1","s":"Working"},{"t":"py","pr":"https://github.com/acme/app-api/pull/9","s":"Ready","r":true}]}]'
+  pq="$(FLEET_NOW=2026-10-24T09:00:00Z FLEET_PEERS_JSON="$peers" q)"
+  eq "queue: a peer PR missing from the open list is gone, not listed" "$(jq -r '([.gone[] | sub(".*/pull/"; "#")] | join(" ")) + ":" + ([.ready[], .not_ready[] | .url | sub(".*/pull/"; "#")] | join(" "))' <<<"$pq")" "#9:#1"
+  eq "table: a peer row whose PR is gone is dropped, an open one stays" \
+    "$(bash -c '. "$1/common.sh"; render_table --queue "$2" --peers "$3"' _ "$SCRIPTS" "$pq" '[{"team":"px","machine":"m2","pr":"https://github.com/acme/app-api/pull/1","state":"Working"},{"team":"py","machine":"m2","pr":"https://github.com/acme/app-api/pull/9","state":"Ready"}]' | grep -c '^| p[xy] ')" 1
+}
+
 tick_health() { # status classifies each agent from herdr and the row; a done report is never inferred
   tk_fresh health
   tk_row hh/lead Lead Working; echo working >"$AS/hh-lead"
@@ -380,6 +391,7 @@ tick_suite() {
   tick_notices
   tick_morning
   tick_queue
+  tick_queue_gone
   tick_health
   tick_lead_events
   tick_one_signoff

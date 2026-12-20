@@ -1266,7 +1266,7 @@ render_table() {
          issue: issue_cell(($g | map(.issue // "") | map(select(. != "")) | first // ""); ($g | map(.issue_url // "") | map(select(. != "")) | first // "");
            ($g | map(.issue_title // "") | map(select(. != "")) | first // "")),
          pr: pr_cell($pr), pr_url: $pr, state: $state, needs: team_needs($g; $e; $life; $pr; $q)}) as $local
-    | ([$peers[] | select((.team | shown))
+    | ([$peers[] | select((.team | shown) and (((.pr // "") as $u | ($q.gone // []) | index($u)) == null))
         | {team: .team, machine: .machine, issue: issue_cell(.issue; .issue_url // ""; .issue_title // ""), pr: pr_cell(.pr), pr_url: (.pr // ""), state: .state,
            needs: (((.pr // "") as $u | ([($q.ready // [])[] | select(.url == $u)] | first) as $r | ([($q.on_hold // [])[] | select(.url == $u)] | first) as $h
              | if $u == "" then null elif $h != null then "on hold" + (if ($h.note // "") != "" then ": \($h.note)" else "" end)
