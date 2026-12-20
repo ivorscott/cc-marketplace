@@ -193,6 +193,11 @@ if $all && $want_peers; then
          heartbeat_age: (if $age == null then "-" else "\(($age / 60) | floor)m" end), assignment: ""}]')"
   out="$(jq -cn --arg me "$me" --slurpfile l <(printf '%s' "$out") --argjson p "$peer_rows" '($l[0] | map(. + {source: "registry", machine: (.machine // $me)})) + $p')"
 fi
+if $json && $all && $want_peers; then
+  # A peer row whose PR the queue says is no longer open is dropped, as in the table.
+  gq="$(fleet_queue 2>/dev/null | jq -c '.gone // []' 2>/dev/null)" || gq='[]'
+  [ -z "$gq" ] || out="$(jq -c --argjson g "$gq" 'map(select(.source != "tracker" or ((.pr // "") as $u | ($g | index($u)) == null)))' <<<"$out")"
+fi
 if $json; then printf '%s\n' "$out"; exit 0; fi
 
 # One team: its agents.

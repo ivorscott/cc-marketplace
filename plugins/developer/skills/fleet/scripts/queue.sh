@@ -3,7 +3,7 @@
 # from GitHub and the registry on every call, never from chat or a cache. Internal: `status`, the pr_ready and
 # pr_merged wakes and the morning report print it through render_queue (references/output.md).
 #
-#   queue.sh      JSON {ready: [{n, url, pr, issue, machine, why, after}], not_ready: [{url, pr, machine, missing: [...]}], on_hold: [{url, pr, machine, note}], notes: [...]}
+#   queue.sh      JSON {ready: [{n, url, pr, issue, machine, why, after}], not_ready: [{url, pr, machine, missing: [...]}], on_hold: [{url, pr, machine, note}], gone: [PR url], notes: [...]}
 #
 # Inputs: the registry rows not Retired (Parked and Done rows included), one read-only `gh pr list --state open` per
 # repo (FLEET_GH; the repos of the rows' PR URLs and of their own origin remotes), and Linear's `blocks` relations of
@@ -95,6 +95,13 @@ all="$(jq -cn --slurpfile rows <(printf '%s' "$rows") --slurpfile open <(printf 
       | entry([$rows[] | select(.pr == $u) | .team] | first; $u)
         + {number: (($u | capture("/(?<n>[0-9]+)$").n | tonumber) // 0), title: "", head: "", base: "", body: "", created: "", files: [], other: false, machine: $me, missing: ["GitHub unreadable"]}]')"
 
+# gone: the PRs a peer summary lists that GitHub no longer holds open (merged or closed) in a repo it listed; a repo it
+# could not list adds none. status drops those rows from the table.
+gone="$(jq -cn --slurpfile open <(printf '%s' "$open") --argjson psum "$psum" '
+  [$open[0][] | select(.ok) | . as $r | ([.prs[]? | .url]) as $u | $psum | keys[] | . as $k
+    | select((capture("^https?://[^/]+/(?<s>[^/]+/[^/]+)/").s // "") == $r.slug and ($u | index($k) == null))]' 2>/dev/null)" || gone='[]'
+[ -n "$gone" ] || gone='[]'
+
 # Linear: which queued issue blocks which (one read for all of them).
 blocks='{}'; notes='[]'
 issues="$(jq -r '[.[] | select(.other | not) | .issue | select(. != "")] | unique | .[]' <<<"$all")"
@@ -104,7 +111,7 @@ if [ "$(jq length <<<"$all")" -ge 2 ] && [ -n "$issues" ]; then
   else notes='["Linear order unknown (no key)"]'; fi
 fi
 
-jq -c --argjson notes "$notes" --argjson holds "$(holds_json)" --slurpfile blocks <(printf '%s' "$blocks") "$RENDER_DEFS$PART_OF_JQ$PR_DEFS"'$blocks[0] as $blocks |
+jq -c --argjson notes "$notes" --argjson gone "$gone" --argjson holds "$(holds_json)" --slurpfile blocks <(printf '%s' "$blocks") "$RENDER_DEFS$PART_OF_JQ$PR_DEFS"'$blocks[0] as $blocks |
   def repo: .url | capture("^https?://[^/]+/[^/]+/(?<r>[^/]+)/").r // "?";
   def ref: "\(repo) #\(.number)";
   def series: (.body | part_of); # "Part of DEV-7", its tracker URL, or a markdown link to it (common.sh)
@@ -157,4 +164,4 @@ jq -c --argjson notes "$notes" --argjson holds "$(holds_json)" --slurpfile block
      not_ready: [$nodes[] | select((.held // false) | not) | select((.missing | length) > 0 or (.waits | length) > 0 or .cycle != null)
       | {url, pr: pr_cell(.url), machine, missing: (.missing + (.waits | map("waits for " + .)) + (if .cycle != null then ["dependency cycle with \(.cycle)"] else [] end))}],
      on_hold: [$nodes[] | select(.held // false) | {url, pr: pr_cell(.url), machine, note}],
-     notes: $notes}' <<<"$all"
+     gone: $gone, notes: $notes}' <<<"$all"
