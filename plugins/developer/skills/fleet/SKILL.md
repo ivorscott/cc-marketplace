@@ -154,6 +154,8 @@ retire (F) or re-boot; **Failed**, re-send with `$F/fleet tell <team/role> - --b
   the PR head (green or red) and the PR turns ready (5.0, events to the lead), so a lead never waits on news.
 - Tick nudges a lead once per PR head when the builder is idle and the tester has not signed that head ("head is now
   <sha> and the builder is idle"); the lead starts the tester.
+  After `TESTER_IDLE_MINS` (3) with the tester Idle or Done and the head still unsigned, tick sends the tester the verify
+  task itself, once per head, whoever pushed it.
 - **Add a worker:** split a pane in the team's workspace, start the agent, `$F/registry.sh add '<json>'`; respect caps.
 
 ## Tick
