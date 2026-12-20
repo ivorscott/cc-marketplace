@@ -106,6 +106,15 @@ tick_one_signoff() { # one sign-off rule (Q17): a sign-off names its PR, so it n
     "$(tkn "$e" pr_ready):$(FLEET_GH="$TKD/gh-shim" "$SCRIPTS/queue.sh" 2>/dev/null | jq '[.ready[]?] | length')" "0:0"
 }
 
+tick_tester_told() { # an unsigned head with the tester idle: tick sends the tester the verify task, once per head
+  tk_fresh tt; tk_team tt 95; "$REG" set tt/tester status=Idle >/dev/null
+  tk_pr 95 OPEN MERGEABLE "$TK_GREEN" ddd4444def; jq -s . "$TK_GHD/95.json" >"$TK_GHD/list.json"
+  export FLEET_TESTER_IDLE_MINS=0; tk >/dev/null; local one two
+  one="$(grep -c '^agent prompt tt-tester .*verify this head' "$HERDR_LOG" || true)"; tk >/dev/null
+  two="$(grep -c '^agent prompt tt-tester .*verify this head' "$HERDR_LOG" || true)"; unset FLEET_TESTER_IDLE_MINS
+  eq "tester told: one verify task for a new head with the tester idle, none again on the next tick" "$one:$two" "1:1"
+}
+
 tick_merge() { # a merge and a conflict: pr_merged once every PR of the team merged; a signed PR that conflicts is pr_conflicting
   tk_fresh merge; tk_team mg 61; tk_pr 61 MERGED MERGEABLE "$TK_GREEN" abc1234def
   "$REG" add-pr mg/builder https://github.com/acme/app/pull/62 >/dev/null
@@ -374,4 +383,5 @@ tick_suite() {
   tick_health
   tick_lead_events
   tick_one_signoff
+  tick_tester_told
 }

@@ -986,6 +986,28 @@ step_pull_requests() {
             warn "could not tell $pteam/lead that $url has a head the tester has not signed"
           st_upd --arg k "$url@$phead" '$st + {head_nudged: ((($st.head_nudged // []) + [$k]) | unique)}'
         fi
+        # An unsigned head and a tester that is not working: tick sends the verify task itself once the head has stood for
+        # TESTER_IDLE_MINS, once per (PR, head). The builder's state is not checked: a head pushed from outside the team counts.
+        hk="$url@$phead"
+        if [ "$pst" = OPEN ] && [ -n "$phead" ] && [ "$(printf '%s' "$p" | jq -r .parked)" != true ] &&
+          printf '%s' "$p" | jq -e --arg h "$phead" '((.signoff // "") | ascii_downcase) as $s | $s == "" or ($h | startswith($s) | not)' >/dev/null; then
+          st_upd --arg k "$hk" --arg u "$url" --argjson n "$now_epoch" \
+            '$st + {head_seen: ((($st.head_seen // {}) | with_entries(select(.key | startswith($u + "@") | not))) + {($k): ((($st.head_seen // {})[$k]) // $n)})}'
+          tstat="$(printf '%s' "$all_rows" | jq -r --arg t "$pteam" '[.[] | select(type == "object" and .team == $t and ((.name // "") | endswith("/tester")) and .status != "Retired") | .status] | first // ""')"
+          seen="$(jq -r --arg k "$hk" '.head_seen[$k] // 0' "$STATE_FILE")"
+          if { [ "$tstat" = Idle ] || [ "$tstat" = Done ]; } && [ "$bstat" != Working ] &&
+            [ $((now_epoch - seen)) -ge $(($(const_int TESTER_IDLE_MINS 3) * 60)) ] &&
+            [ "$(jq --arg k "$hk" '(.tester_told // []) | index($k) == null' "$STATE_FILE")" = true ]; then
+            if "$FLEET_SCRIPTS/tell.sh" "$pteam/tester" "PR $url head is ${phead:0:7}: verify this head and run registry.sh signoff when it passes" >/dev/null 2>&1; then
+              st_upd --arg k "$hk" '$st + {tester_told: ((($st.tester_told // []) + [$k]) | unique)}'
+              lead_event "$pteam" "tester|$hk" "Tick sent the tester the verify task for $url at ${phead:0:7}; do not send it again."
+            else
+              warn "could not tell $pteam/tester to verify $url at ${phead:0:7}"
+            fi
+          fi
+        elif [ "$pst" != OPEN ] || [ -n "$phead" ]; then
+          st_upd --arg u "$url" '$st + {head_seen: (($st.head_seen // {}) | with_entries(select(.key | startswith($u + "@") | not)))}'
+        fi
         [ "$ev" != "null" ] || continue
         if [ "$(printf '%s' "$ev" | jq -r .type)" = pr_merged ]; then
           rteam="$(printf '%s' "$ev" | jq -r .team)"
