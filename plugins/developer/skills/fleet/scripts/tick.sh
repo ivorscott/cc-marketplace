@@ -753,7 +753,7 @@ step_run_failures() {
       for md in $("$registry" list --live | jq -r '[.[] | select(.tier != "Orchestrator" and (.repo // "") != "") | .repo] | unique[]'); do
         mslug="$(repo_slug "$md")"; [ -n "$mslug" ] || continue
         mbr="$(git -C "$md" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##' || true)"; mbr="${mbr:-main}"
-        mrun="$("$FLEET_GH" run list --repo "$mslug" --branch "$mbr" --limit 1 --json databaseId,conclusion,headSha 2>/dev/null | jq -c '.[0] // empty' 2>/dev/null || true)"
+        mrun="$(fleet_gh run list --repo "$mslug" --branch "$mbr" --limit 1 --json databaseId,conclusion,headSha 2>/dev/null | jq -c '.[0] // empty' 2>/dev/null || true)"
         [ -n "$mrun" ] || continue
         mk="$mslug|$(jq -r '.databaseId' <<<"$mrun")"
         if [ "$(jq -r '.conclusion // ""' <<<"$mrun")" = failure ]; then
@@ -866,7 +866,7 @@ step_pr_discovery() {
     while IFS= read -r brepo; do
       [ -n "$brepo" ] || continue
       if [ ! -d "$brepo" ]; then warn "cannot look for PRs in '$brepo': not a directory"; continue; fi
-      if ! found="$(cd "$brepo" && "$FLEET_GH" pr list --state open --limit 200 --json number,url,headRefName,state,isCrossRepository 2>/dev/null)"; then
+      if ! found="$(cd "$brepo" && fleet_gh pr list --state open --limit 200 --json number,url,headRefName,state,isCrossRepository 2>/dev/null)"; then
         warn "gh could not list the open PRs in $brepo"; continue
       fi
       while IFS=$'\t' read -r bteam bname purl; do
@@ -1035,11 +1035,11 @@ step_pull_requests() {
     # the cause: PRs merged into its base since the last tick that share files with it
     cmerged="$mlist"
     if [ -n "$since" ] && command -v "$FLEET_GH" >/dev/null 2>&1; then
-      cj="$("$FLEET_GH" pr view "$curl" --json baseRefName,files 2>/dev/null || true)"
+      cj="$(fleet_gh pr view "$curl" --json baseRefName,files 2>/dev/null || true)"
       cbase="$(printf '%s' "$cj" | jq -r '.baseRefName // ""' 2>/dev/null || true)"
       crepo="$(printf '%s' "$curl" | sed -E 's#^https?://[^/]+/([^/]+/[^/]+)/pull/.*#\1#')"
       if [ -n "$cbase" ] && [ -n "$crepo" ]; then
-        lj="$("$FLEET_GH" pr list --repo "$crepo" --state merged --base "$cbase" --limit 30 --json number,url,mergedAt,files 2>/dev/null || true)"
+        lj="$(fleet_gh pr list --repo "$crepo" --state merged --base "$cbase" --limit 30 --json number,url,mergedAt,files 2>/dev/null || true)"
         cm="$(jq -rn --slurpfile m <(printf '%s' "${lj:-[]}") --slurpfile c <(printf '%s' "${cj:-{\}}") --arg since "$since" --arg u "$curl" '
           ([($c[0].files // [])[] | .path // empty]) as $mine
           | [($m[0] // [])[]? | select(.url != $u and (($since == "") or ((.mergedAt // "") >= $since))

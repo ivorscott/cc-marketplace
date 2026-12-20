@@ -193,7 +193,7 @@ gql() { # gql <operation name> <query> <variables json> → the response, errors
   load_key
   body="$(jq -nc --arg o "$1" --arg q "$2" --argjson v "${3:-{\}}" '{operationName: $o, query: $q, variables: $v}')"
   resp="$(printf 'header = "Authorization: %s"\n' "$KEY" |
-    "$FLEET_CURL" ${CURL_Q:+"$CURL_Q"} -sS -K - -X POST -H 'Content-Type: application/json' -d "$body" "$LINEAR_URL")" || die "Linear request failed"
+    "$FLEET_CURL" ${CURL_Q:+"$CURL_Q"} -sS --connect-timeout "$(const_int LINEAR_CONNECT_SECS 10)" --max-time "$(const_int LINEAR_MAX_SECS 30)" -K - -X POST -H 'Content-Type: application/json' -d "$body" "$LINEAR_URL")" || { [ "$?" != 28 ] || die "Linear request failed (timed out)"; die "Linear request failed"; }
   printf '%s' "$resp" | jq -e 'type == "object"' >/dev/null 2>&1 || die "Linear returned no JSON"
   err="$(printf '%s' "$resp" | jq -r '.errors[0].message // empty')"
   [ -z "$err" ] || die "Linear: $err"

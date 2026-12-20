@@ -595,6 +595,17 @@ linear_writes() {
 
 # FLEET_GH: the GitHub CLI, overridable for tests. Scripts only ever make read-only calls (pr view).
 FLEET_GH="${FLEET_GH:-gh}"
+# fleet_bound <secs> <command...>: run the command, cut off after <secs> seconds so a hung network cannot stall the loop. It uses
+# timeout, gtimeout or perl's alarm, whichever exists, and runs unbounded when none does. A cut-off is a failure (exit 124 or 142).
+fleet_bound() {
+  local s="$1"; shift
+  if command -v timeout >/dev/null 2>&1; then timeout "$s" "$@"
+  elif command -v gtimeout >/dev/null 2>&1; then gtimeout "$s" "$@"
+  elif command -v perl >/dev/null 2>&1; then perl -e 'alarm shift; exec @ARGV' "$s" "$@"
+  else "$@"; fi
+}
+# fleet_gh <gh args>: FLEET_GH bounded to FLEET_GH_SECS (30) seconds.
+fleet_gh() { fleet_bound "$(const_int GH_SECS 30)" "$FLEET_GH" "$@"; }
 
 # tick_state_file, tick_state: the Orchestrator tick's memory of what it already reported.
 tick_state_file() { printf '%s\n' "$FLEET_STATE_DIR/tick.state.json"; }
@@ -609,7 +620,7 @@ tick_state_write() { # tick_state_write <json>
 
 # forge_pr_json <pr url>: read-only PR state as JSON. Fails (stderr says why) when gh can't tell.
 forge_pr_json() {
-  "$FLEET_GH" pr view "$1" --json state,mergeable,statusCheckRollup,headRefOid,body,url,isDraft
+  fleet_gh pr view "$1" --json state,mergeable,statusCheckRollup,headRefOid,body,url,isDraft
 }
 
 # PR_DEFS: jq definitions for whether a PR is ready to merge, the one rule tick's pr_ready and the merge queue

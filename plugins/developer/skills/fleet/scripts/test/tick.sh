@@ -304,6 +304,21 @@ tick_misc() { # low disk and its recovery, an expired login, and the loop's stat
   eq "schedule: with nothing installed, the status line says so" "$(FLEET_LAUNCH_AGENTS="$TKD/la" "$SCRIPTS/schedule.sh" status 2>/dev/null | grep -c 'not installed')" 1
 }
 
+tick_bound() { # a hung Linear or gh call is bounded and fails like any other failure; the tick still ends 0
+  tk_fresh bound; local R="$TKD/repo-bd" err="$TKD/bound.err" rc=0 sh="$TKD/bound-curl" bin="$TKD/bound-bin"; rm -rf "$R" "$bin"; mkdir -p "$R" "$bin"
+  printf '#!/usr/bin/env bash\necho "$*" >>"%s.argv"; exit 28\n' "$sh" >"$sh"; chmod +x "$sh"; : >"$sh.argv"
+  printf 'KEYFIXTURE-bd\n' >"$FLEET_CONFIG_DIR/linear_api""_key"; chmod 600 "$FLEET_CONFIG_DIR/linear_api""_key"; gcfg 'linear_writes = "on"'
+  FLEET_CURL="$sh" FLEET_NOW=2026-11-27T18:31:00Z "$SCRIPTS/tick.sh" >/dev/null 2>"$err" || rc=$?
+  eq "tick bound: a Linear call that times out is bounded on connect and total time; the tick ends 0 with one warning" \
+    "$rc:$(grep -c -- '--connect-timeout 10 --max-time 30' "$sh.argv" | sed 's/^[1-9][0-9]*$/some/'):$(grep -c 'linear.sh heartbeat failed' "$err")" "0:some:1"
+  rm -f "$FLEET_CONFIG_DIR/linear_api""_key"; gcfg
+  tk_row bd/builder Worker Working "$(jq -cn --arg r "$R" '{repo: $r, branch: "fleet/bd/builder"}')"; echo working >"$AS/bd-builder"
+  printf '#!/usr/bin/env bash\necho "$*" >>"%s/timeout.argv"; exit 124\n' "$bin" >"$bin/timeout"; chmod +x "$bin/timeout"; : >"$bin/timeout.argv"
+  rc=0; PATH="$bin:$PATH" FLEET_NOW=2026-11-27T18:36:00Z "$SCRIPTS/tick.sh" >/dev/null 2>"$err" || rc=$?
+  eq "tick bound: a gh call that is cut off is bounded to 30 seconds and skipped with its warning; the tick ends 0" \
+    "$rc:$(grep -c '^30 .*gh-shim pr list' "$bin/timeout.argv" | sed 's/^[1-9][0-9]*$/some/'):$(grep -c 'gh could not list the open PRs' "$err")" "0:some:1"
+}
+
 tick_opened() { # a PR found by its head branch when the builder skipped its done step: recorded once, lead told
   tk_fresh opened; local R="$TKD/repo-po"; rm -rf "$R"; mkdir -p "$R"
   tk_row po/lead Lead Working "$(jq -cn --arg r "$R" '{repo: $r}')"; echo working >"$AS/po-lead"
@@ -341,6 +356,7 @@ tick_suite() {
   tick_opened
   tick_misc
   tick_core
+  tick_bound
   tick_loop
   tick_lock
   tick_ready
