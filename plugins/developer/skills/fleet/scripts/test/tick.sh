@@ -66,6 +66,9 @@ tick_ready() { # pr_ready needs the tester's sign-off at the PR head, green chec
   # a new head SHA, because pr_ready is sent once per head
   tk_pr 51 OPEN MERGEABLE '[{"__typename":"CheckRun","name":"docs","status":"COMPLETED","conclusion":"CANCELLED","startedAt":"2026-12-19T23:16:00Z"},{"__typename":"CheckRun","name":"docs","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-20T01:00:00Z"}]' abc1234fed
   eq "pr_ready: a cancelled run replaced by a later completed run of the same check is not red" "$(tkn "$(tk)" pr_ready)" 1
+  # a queued re-run has no real start time and still counts as the newest run
+  tk_pr 51 OPEN MERGEABLE '[{"__typename":"CheckRun","name":"docs","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-12-19T23:16:00Z"},{"__typename":"CheckRun","name":"docs","status":"QUEUED","conclusion":null,"startedAt":"0001-01-01T00:00:00Z"}]' abc1234fee
+  eq "pr_ready: a queued re-run of a failed check reads pending, not red or ready" "$(tkn "$(tk)" pr_ready)" 0
   tk_pr 51 OPEN MERGEABLE "$TK_GREEN" abc1234def "Do not merge until the API ships"
   eq "pr_ready: none while the body says Do not merge" "$(tkn "$(tk)" pr_ready)" 0
   tk_pr 51 OPEN MERGEABLE "$TK_GREEN" abc1234def

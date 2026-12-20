@@ -635,7 +635,7 @@ PR_DEFS='def pr_signoff($rows; $team; $url): [$rows[] | select(type == "object" 
     | ($url | sub("^https?://[^/]+/"; "") | sub("/(pull|merge_requests)/.*$"; "")) as $slug
     | (($noci | index($base)) != null or ($noci | index($slug)) != null or ($noci | index($repo)) != null);
   def pr_latest_checks: to_entries | map(.value + {_i: .key}) | group_by(.name // .context // "#\(._i)")
-    | map(max_by(.startedAt // .completedAt // ""));
+    | map(max_by(if .__typename == "CheckRun" and .status != "COMPLETED" then "9" else (.startedAt // .completedAt // "") end));
   def pr_ci($nociok): ((.statusCheckRollup // []) | pr_latest_checks | map(if .__typename == "StatusContext" or (.conclusion == null and .state != null)
         then (if .state == "SUCCESS" then "ok" elif (.state == "PENDING" or .state == "EXPECTED") then "pending" else "red" end)
         else (if .status != "COMPLETED" then "pending" elif (.conclusion | IN("SUCCESS", "NEUTRAL", "SKIPPED")) then "ok" else "red" end) end)) as $cs
