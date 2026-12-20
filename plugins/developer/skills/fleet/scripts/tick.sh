@@ -1421,6 +1421,7 @@ step_state_rebuild() {
     $st
     + (if .pr_ready_emitted then {pr_ready_emitted: [.pr_ready_emitted[] | select(split("@")[0] as $u | ($prs | index($u)) and ($holds | has($u) | not))]} else {} end)
     + (if .head_nudged then {head_nudged: [.head_nudged[] | select(split("@")[0] as $u | $prs | index($u))]} else {} end)
+    + (if .tester_told then {tester_told: [.tester_told[] | select(split("@")[0] as $u | $prs | index($u))]} else {} end)
     + (if .pr_merged_emitted then {pr_merged_emitted: [.pr_merged_emitted[] | select(. as $u | $prs | index($u))]} else {} end)
     + (if .pr_opened_emitted then {pr_opened_emitted: [.pr_opened_emitted[] | select(. as $u | $prs | index($u))]} else {} end)
     + (if .ready_prev then {ready_prev: [.ready_prev[] | select(. as $u | $prs | index($u))]} else {} end)
