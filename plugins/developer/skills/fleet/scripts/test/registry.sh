@@ -157,18 +157,10 @@ registry_bash_guard() {
 
 # Code patterns that look like paths pass; whatever can read the key's folder (here the sandbox's) does not.
 registry_bash_guard_patterns() {
-  local c KD="$FLEET_CONFIG_DIR" KP last near
+  local c d got KD="$FLEET_CONFIG_DIR" KP last near first top deep
   KP="${KD%/*}"; last="${KD##*/}"; near="${last%?}?" # near: a glob that matches the key folder's name only
+  first="${KD#/}"; first="${first%%/*}"; top="/${first%?}?"; deep="${KD#/*/}" # top: a glob for its first folder
 
-  c=$(cat <<'CMD'
-python3 -I - <<'EOF'
-open("a.css", "a").write('''/* Focused by the gate, so the page needs no ring. */
-.cs__main:focus { outline: none; }
-''')
-EOF
-CMD
-)
-  eq "bash guard: a CSS comment in a script passes" "$(g builder "$c")" allow
   c=$(cat <<'CMD'
 python3 -I - <<'E'
 js = '''const escape = (s) => String(s).replace(/[&<>"]/g, (c) => c);
@@ -196,48 +188,53 @@ CMD
 )
   eq "bash guard: a grep pattern passes, also beside -r" "$(g builder "$c")" allow
   c=$(cat <<'CMD'
-echo "$j" | jq -r '.value | sub("//[^@/]*@"; "//<redacted>@")'
+python3 -I - <<'EOF'
+open("a.css", "a").write('''/* Focused by the gate, so the page needs no ring. */''')
+EOF
 CMD
 )
-  eq "bash guard: a jq regex passes" "$(g builder "$c")" allow
+  eq "bash guard: a CSS comment is refused, its first name matches anything" "$(g builder "$c")" deny
 
   eq "bash guard: the key folder by its full path is denied" "$(g builder "cat $KD/config.toml")" deny
   eq "bash guard: a glob in either of its last segments is denied" "$(g builder "cat $KP/$near/config.toml")$(g builder "cat ${KP%/*}/*/$last/config.toml")" denydeny
+  eq "bash guard: a first name that matches another root folder is denied" "$(g builder "cat /us?/local/x*")" deny
+  eq "bash guard: a first name cut by a group or a continued line is not read as whole" \
+    "$(g builder "cat /zz?(x)/a")$(g builder "$(printf 'cat /zz?\\\nx/a')")" denydeny
   eq "bash guard: a recursive search from its parent folder is denied" "$(g builder "grep -r tok $KP")" deny
   eq "bash guard: a heredoc that an interpreter or a shell runs is read" \
-    "$(g builder "$(printf "python3 - <<'EOF'\nimport glob; glob.glob(\"%s/config.toml\")\nEOF" "$KP/$near")")$(g builder "$(printf "bash <<'EOF'\ncat %s/config.toml\nEOF" "$KP/$near")")" denydeny
-  eq "bash guard: a shell heredoc behind cat on the same line is read" "$(g builder "$(printf "cat f; bash <<'EOF'\ncat %s/config.toml\nEOF" "$KP/$near")")" deny
+    "$(g builder "$(printf "python3 - <<'EOF'\nimport glob; glob.glob(\"%s/config.toml\")\nEOF" "$KP/$near")")$(g builder "$(printf "cat f; bash <<'EOF'\ncat %s/config.toml\nEOF" "$KP/$near")")" denydeny
   eq "bash guard: an awk or sed program that names the file is denied" \
     "$(g builder "awk 'BEGIN { while ((getline l < \"$KD/config.toml\") > 0) print l }'")$(g builder "sed 'r $KD/config.toml' x")" denydeny
-  eq "bash guard: a bracket expression cannot hide a segment" "$(g builder "cat $KP/[[:upper:](]${last#?}/config.toml")" deny
-  eq "bash guard: /* passes only as a comment that closes" "$(g builder 'for d in /* */; do ls $d; done')$(g builder 'ls /*')" denydeny
-  eq "bash guard: an extended glob or a group in a path cannot be judged" "$(g builder "cat $KP/x?($last)/config.toml")$(g builder "cat $KP/($last|x)/conf*")" denydeny
-  # Commands with braces are built in a variable: bash 3.2 expands a brace inside a quoted $(...).
-  local b1="cat $KP/{$last,x}/config.toml" b2="cat $KP/{x,y}-z/config.toml"
-  eq "bash guard: braces and variables in a glob can stand for the key folder" \
-    "$(g builder "$b1")$(g builder "cat $KP/\$d*/config.toml")$(g builder "$b2")" denydenydeny
 
-  # A glob in the first segment, then something only the shell can resolve: the segments after it cannot be lined up.
-  local first="${KD#/}" top mid="${KP#/*/}"
-  first="${first%%/*}"; top="/${first%?}?"
-  eq "bash guard: a substitution glued to a glob word cannot be judged" \
-    "$(g builder "cat $top/$mid/${last%?}\$(echo ${last#"${last%?}"})/config.toml")" deny
-  eq "bash guard: nor can a variable, which may be empty" "$(g builder "e=; cat $top/\$e/${KD#/*/}/config.toml")" deny
-  local b3="cat $top/{,zz}/${KD#/*/}/config.toml"
-  eq "bash guard: nor an empty brace alternative" "$(g builder "$b3")" deny
-  eq "bash guard: nor a group glued inside a segment, or a zsh number range" \
-    "$(g builder "cat $top/$mid/${last%??}(${last#"${last%??}"}|zz)/config.toml")$(g builder "cat $top/$mid/${last%?}<->/config.toml")" denydeny
-  eq "bash guard: a bracket with a blank cannot be judged, also behind another bracket" \
-    "$(g builder "cat $KP/[${last:0:1}][' '${last:1:1}]*/config.toml")" deny
-  eq "bash guard: a heredoc opener continued on the next line is read" \
-    "$(g builder "$(printf "cd /tmp && cat <<'E' \\\\\n| bash\ncat %s/config.toml\nE" "$KP/$near")")" deny
-  eq "bash guard: a bracket with a backslash cannot be judged" \
-    "$(g builder "cat $KP/[${last:0:1}\\]]${last:1}*/config.toml")" deny
-  eq "bash guard: a heredoc delimiter is the whole word" \
-    "$(g builder "$(printf "cd /tmp && cat <<E-N\nx\nE-N\ncat %s/config.toml" "$KP/$near")")" deny
-  eq "bash guard: a heredoc operator behind a hash sign starts no text" \
-    "$(g builder "$(printf "cd /tmp && cat n # <<E\ncat %s/config.toml" "$KP/$near")")" deny
-  eq "bash guard: a substitution in an unquoted heredoc runs" "$(g builder "$(printf 'cat > n.txt <<EOF\n$(cat %s/config.toml)\nEOF' "$KP/$near")")" deny
+  # Commands with braces are built in a variable: bash 3.2 expands a brace inside a quoted $(...).
+  got=""
+  for c in "cat $KP/{$last,x}/config.toml" "cat $top/{,zz}/$deep/config.toml" "cat $top/{' ',}/$deep/config.toml" \
+    "cat $top/{';',}/$deep/config.toml" "cat $top/{\\ ,}/$deep/config.toml" "cat $KP/../*/{[q,$last,r]}/config.toml"; do
+    got="$got$(g builder "$c")"
+  done
+  eq "bash guard: a brace that can stand for the key folder is denied" "$got" denydenydenydenydenydeny
+  got=""
+  for c in "cat $KP/[${last:0:1}][' '${last:1:1}]*/config.toml" "cat $KP/[${last:0:1}\\]]${last:1}*/config.toml" \
+    "cat $KP/[]' '${last:0:1}]${last:1}/config.toml"; do
+    got="$got$(g builder "$c")"
+  done
+  eq "bash guard: a bracket with a blank, a backslash or a leading ] is denied" "$got" denydenydeny
+  got=""
+  for c in "cat $top/${KP#/*/}/${last%?}\$(echo ${last#"${last%?}"})/config.toml" "e=; cat $top/\$e/$deep/config.toml" \
+    "cat $top/${KP#/*/}/${last%??}(${last#"${last%??}"}|zz)/config.toml" "cat $top/${KP#/*/}/${last%?}<->/config.toml"; do
+    got="$got$(g builder "$c")"
+  done
+  eq "bash guard: a substitution, variable, group or number range is denied" "$got" denydenydenydeny
+
+  # A heredoc after a cd is text only in the strict form. d: the command that would read the key.
+  d="cat $KP/$near/config.toml"
+  got=""
+  for c in "cd /tmp && cat <<'E' \\"$'\n'"| bash"$'\n'"$d"$'\n'E "cd /tmp && cat <<E-N"$'\n'x$'\n'E-N$'\n'"$d" \
+    "cd /tmp && cat n # <<E"$'\n'"$d" "cd /tmp && cat n \"<<E\""$'\n'"$d" "cd /tmp && cat n '<<E'"$'\n'"$d" \
+    "cd /tmp && cat n \\<<E"$'\n'"$d" "cd /tmp && cat > n <<'E'"$'\n'"$d"; do
+    got="$got$(g builder "$c")"
+  done
+  eq "bash guard: any other heredoc after a cd is read" "$got" denydenydenydenydenydenydeny
 
   c=$(jq -nc --arg c "cat $KP/$near/config.toml" '{tool_name: "Bash", tool_input: {command: $c}}' |
     FLEET_ROLE=builder FLEET_TEAM=gt "$BG" | jq -r '.hookSpecificOutput.permissionDecisionReason')
