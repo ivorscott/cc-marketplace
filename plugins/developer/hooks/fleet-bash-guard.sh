@@ -5,10 +5,11 @@
 #   Every fleet agent: a command that names the Linear key (the file linear_api_key or the variable
 #   LINEAR_API_KEY) is denied, and so is one that reaches the key's directory in any form:
 #   ~/.config/fleet, $HOME/.config/fleet, ${XDG_CONFIG_HOME}/fleet, $FLEET_CONFIG_DIR, the absolute path
-#   (as written or resolved), a glob whose fixed part is that directory or above it (~/.config/*,
-#   ~/.config/fl*, quoted or not; not one in the body of a heredoc that a plain cat or tee writes to a file), `cd`
+#   (as written or resolved), a glob that can match that directory or one above it (~/.config/*,
+#   ~/.config/fl*, quoted or not; matched segment by segment, so a code pattern such as /services?/ passes), `cd`
 #   into it or into its parent, and a recursive tool (grep -r, rg, find, ...) pointed
-#   at a directory above it (~, $HOME, ~/.config).
+#   at a directory above it (~, $HOME, ~/.config). The body of a heredoc that cat or tee writes to a file is text for
+#   the glob rule, up to a substitution when the delimiter is unquoted. A refusal names the refused word.
 #   `herdr pane run|send-text|send-keys` to any pane is denied (it types into someone else's shell).
 #   `herdr agent prompt|send-keys|read` is allowed only to an agent of the agent's own team: the target must
 #   be the herdr name of a row of FLEET_TEAM in the registry ($FLEET_STATE_DIR/fleet.json), exactly; prompt
@@ -34,8 +35,12 @@ cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // empty')"
 
 deny() { jq -n --arg r "$1" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'; exit 0; }
 
+next="Stop and ask your lead, or name a narrower path."
+# refused <text> <extended regex>: the first word of <text> that holds a match, to name in a refusal.
+refused() { printf '%s\n' "$1" | LC_ALL=C grep -oiE "[^[:space:];&|()<>]*($2)[^[:space:];&|()<>]*" | head -n 1; }
+
 if printf '%s' "$cmd" | grep -qi 'linear_api_key'; then
-  deny "fleet bash guard: the command names the Linear key; only the Orchestrator reads it."
+  deny "fleet bash guard: $(refused "$cmd" linear_api_key) names the Linear key; only the Orchestrator reads it. $next"
 fi
 
 # --- the key's directory ------------------------------------------------------------------------------------
@@ -65,10 +70,10 @@ at_or_above() {
 }
 flat="$(printf '%s' "$cmd" | tr -d "\"'\\\\")"
 case "$flat" in
-  *FLEET_CONFIG_DIR*) deny "fleet bash guard: the command reaches the Linear key's directory (\$FLEET_CONFIG_DIR); only the Orchestrator reads it." ;;
+  *FLEET_CONFIG_DIR*) deny "fleet bash guard: $(refused "$flat" FLEET_CONFIG_DIR) reaches the Linear key's directory; only the Orchestrator reads it. $next" ;;
 esac
 if printf '%s' "$flat" | grep -qiE '\.config/+fleet([^a-z0-9_.-]|$)|XDG_CONFIG_HOME[}]?/+fleet([^a-z0-9_.-]|$)'; then
-  deny "fleet bash guard: the command reaches the Linear key's directory (.config/fleet); only the Orchestrator reads it."
+  deny "fleet bash guard: $(refused "$flat" '\.config/+fleet|XDG_CONFIG_HOME[}]?/+fleet') reaches the Linear key's directory; only the Orchestrator reads it. $next"
 fi
 recursive=false
 # There is no size cap: the scan is one pass over the words, however many there are.
@@ -138,31 +143,98 @@ for w in $(printf '%s' "$flat" | tr ';&|()<>' '       '); do
   [ -n "$t" ] || { prev="$w"; continue; }
   n="$(lexnorm "$t")"
   # The key's directory itself, or anything inside it.
-  case "$n/" in "$(lexnorm "$kdir")/"* | "$kreal/"*) deny "fleet bash guard: $w is the Linear key's directory; only the Orchestrator reads it." ;; esac
+  case "$n/" in "$(lexnorm "$kdir")/"* | "$kreal/"*) deny "fleet bash guard: $w is the Linear key's directory; only the Orchestrator reads it. $next" ;; esac
   # cd into the parent of the key's directory (then a relative path reaches it).
-  case "$prev" in cd | pushd) [ "$n" != "$(lexnorm "$(dirname "$kdir")")" ] && [ "$n" != "$(dirname "$kreal")" ] || deny "fleet bash guard: cd $w puts the Linear key's directory one step away; only the Orchestrator reads it." ;; esac
+  case "$prev" in cd | pushd) [ "$n" != "$(lexnorm "$(dirname "$kdir")")" ] && [ "$n" != "$(dirname "$kreal")" ] || deny "fleet bash guard: cd $w puts the Linear key's directory one step away; only the Orchestrator reads it. $next" ;; esac
   # A recursive tool over a directory above it.
-  if $recursive && at_or_above "$n"; then deny "fleet bash guard: a recursive command over $w would read the Linear key's directory; name a narrower path."; fi
+  if $recursive && at_or_above "$n"; then deny "fleet bash guard: a recursive command over $w would read the Linear key's directory. $next"; fi
   prev="$w"
 done
 # A glob that can reach it, read on the command flattened as for the other rules (quotes and backslashes deleted):
 # quoted text counts, since bash -c, sh -c, eval, an interpreter or a shell reading stdin expands it. One body is left
-# out: that of a heredoc on a line whose command is cat or tee and that neither pipes on nor sits in $(...), `...` or a
-# process substitution, the write-a-file shape (cat > ident.ts <<'EOF' with a JS regex such as /[A-Za-z]{3,}/ in it).
-# The lines after <<WORD, <<'WORD' or <<-WORD up to WORD go. A body fed to anything else is still read.
+# out: that of a heredoc whose command is cat or tee (after any `cd x &&`, `cd x;` or `VAR=y;`) on a line that neither
+# pipes on nor sits in $(...), `...` or a process substitution, the write-a-file shape. The lines after <<WORD,
+# <<'WORD' or <<-WORD up to WORD go. With an unquoted WORD the shell runs substitutions, so the body is read from the
+# first line that holds $( or a backtick. A body fed to anything else is read.
 globtext="$(printf '%s\n' "$cmd" | awk '
-  inb { t = $0; if (strip) sub(/^\t+/, "", t); if (t == word) inb = 0; next }
+  inb { t = $0; if (strip) sub(/^\t+/, "", t); if (t == word) { inb = 0; next }
+    if (expands && $0 ~ /\$\(|`/) code = 1
+    if (code) print
+    next }
   { print
-    if ($0 ~ /^[[:space:]]*([^[:space:]]*\/)?(cat|tee)[[:space:]]/ && $0 !~ /[|`]|\$\(|[<>]\(/ &&
-      match($0, /(^|[^<])<<-?[[:space:]]*["\047]?[A-Za-z_][A-Za-z0-9_]*["\047]?/)) {
-      m = substr($0, RSTART, RLENGTH); sub(/^[^<]*<</, "", m); strip = (m ~ /^-/); sub(/^-?[[:space:]]*/, "", m); gsub(/["\047]/, "", m)
-      word = m; inb = 1 } }' | tr -d "\"'\\\\")"
-for w in $(printf '%s' "$globtext" | tr ';&|()<>' '       '); do
+    if ($0 ~ /^[[:space:]]*((cd[[:space:]]+[^;&|]*(&&|;)|[A-Za-z_][A-Za-z0-9_]*=[^;&|[:space:]]*[[:space:]]*;)[[:space:]]*)*([^[:space:];&|]*\/)?(cat|tee)[[:space:]][^;&]*<</ &&
+      $0 !~ /[|`]|\$\(|[<>]\(/ && match($0, /(^|[^<])<<-?[[:space:]]*["\047]?[A-Za-z_][A-Za-z0-9_]*["\047]?/)) {
+      m = substr($0, RSTART, RLENGTH); sub(/^[^<]*<</, "", m); strip = (m ~ /^-/); sub(/^-?[[:space:]]*/, "", m)
+      expands = (m !~ /["\047]/); gsub(/["\047]/, "", m)
+      word = m; inb = 1; code = 0 } }' | tr -d "\"'\\\\")"
+# M marks a word that cannot be judged segment by segment: it keeps the fixed-part rule.
+M=$'\001'
+re_var='\$(\{[^{}/]*\}|[A-Za-z_][A-Za-z0-9_]*|[0-9@#?*!-])'
+re_brace='\{[^{}/]*(,|\.\.)[^{}/]*\}'
+re_dots='\{([^{}]*,)?\.+(,[^{}]*)?\}'
+# fixed_reaches <pattern>: the text before the first pattern character, as a folder, is the key's folder or above it.
+fixed_reaches() {
+  local f="${1%%[*?[\{]*}"
+  f="${f%/*}"
+  at_or_above "${f:-/}"
+}
+# glob_reaches <absolute pattern>: the pattern can match the key's folder, a folder above it or something inside it.
+# Its segments are matched against the folder's, one by one: one that cannot match ends it. What cannot be judged so
+# (an extended glob, "..", braces cut by a slash, a dot pattern that matches "..") keeps the fixed-part rule.
+glob_reaches() {
+  local p s o c k j
+  local -a seg key
+  case "$1" in *"$M"*) fixed_reaches "$1"; return ;; esac
+  p="$(printf '%s' "$1" | LC_ALL=C tr ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz)"
+  while [[ $p =~ $re_var ]]; do s="${BASH_REMATCH[0]}"; p=${p/"$s"/*}; done
+  if [[ $p =~ $re_dots ]]; then fixed_reaches "$1"; return; fi
+  while [[ $p =~ $re_brace ]]; do s="${BASH_REMATCH[0]}"; p=${p/"$s"/*}; done
+  case "$p" in *..*) fixed_reaches "$1"; return ;; esac
+  IFS=/ read -r -a seg <<<"$p"
+  # shellcheck disable=SC2053 # $s is the pattern
+  for s in ${seg[@]+"${seg[@]}"}; do
+    o="${s//[^\{]/}"; c="${s//[^\}]/}"
+    [ "${#o}" = "${#c}" ] || { fixed_reaches "$1"; return; }
+    case "$s" in .?*) if [[ .. == $s ]]; then fixed_reaches "$1"; return; fi ;; esac
+  done
+  # shellcheck disable=SC2053 # $s is the pattern
+  for k in "$(lexnorm "$kdir")" "$kreal"; do
+    IFS=/ read -r -a key <<<"${k#/}"
+    j=0
+    for s in ${seg[@]+"${seg[@]}"}; do
+      case "$s" in "" | .) continue ;; esac
+      [ "$j" -lt "${#key[@]}" ] || break
+      case "$s" in *'**'*) return 0 ;; esac
+      [[ ${key[$j]} == $s ]] || continue 2
+      j=$((j + 1))
+    done
+    return 0
+  done
+  return 1
+}
+# Before the split on the shell's separators: a closed bracket expression with no blank or slash in it is one "?"
+# (splitting or lower-casing inside it would hide the rest of the word); a bracket glued to a word with a blank in it,
+# and a pattern character followed by "(" (an extended glob), are marked. A group after a slash in an absolute path
+# with a pattern behind it (zsh: /a/(b|c)/d*) is cut to a marked "?".
+# shellcheck disable=SC2207 # split into words on purpose; set -f is on
+words=($(printf '%s' "$globtext" | LC_ALL=C sed -E \
+  -e "s#(^|[[:space:]])((~|\\\$HOME|\\\$\{HOME\})?/([^[:space:]()]*/)?)\([^[:space:]]*\)[^[:space:]]*[*?[{][^[:space:]]*#\1\2?$M#g" \
+  -e "s/([^][[:space:];&|()<>])\[([^]/]*[[:space:]][^]/]*)\]/\1?$M/g" \
+  -e 's/\[[!^]?\]?(\[[:=.][^]/[:space:]]*[:=.]\]|[^]/[:space:]])*\]/?/g' \
+  -e "s/([*?{@+!])\(/\1$M/g" | tr ';&|()<>`' '        '))
+# The bare word /* is a C or CSS comment opener when a later word closes it, unless something could walk what it names.
+close=-1; i=0
+for w in ${words[@]+"${words[@]}"}; do [ "$w" != '*/' ] || close=$i; i=$((i + 1)); done
+prev=""; i=-1
+for w in ${words[@]+"${words[@]}"}; do
+  i=$((i + 1)); before="$prev"; prev="$w"
   case "$w" in *[*?[{]*) ;; *) continue ;; esac
   word_path "$w"; t="$WP"
   [ -n "$t" ] || continue
-  fixed="${t%%[*?[{]*}"; fixed="${fixed%/*}"; [ -n "$fixed" ] || fixed=/
-  if at_or_above "$fixed"; then deny "fleet bash guard: $w can reach the Linear key's directory; name a narrower path."; fi
+  if [ "$w" = '/*' ] && [ "$close" -gt "$i" ] && ! $recursive; then
+    case "$before" in cd | pushd | in) ;; *) continue ;; esac
+  fi
+  if glob_reaches "$t"; then deny "fleet bash guard: ${w//$M/(} can reach the Linear key's directory. $next"; fi
 done
 set +f
 

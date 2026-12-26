@@ -152,6 +152,74 @@ registry_bash_guard() {
   eq "bash guard: herdr pane run is denied" "$(g lead "herdr pane run p1 'ls'")" deny
   eq "bash guard: the Orchestrator is never restricted" \
     "$(jq -nc '{tool_name: "Bash", tool_input: {command: "brew install jq && gh pr merge 4 && git push --force origin main"}}' | env -u FLEET_ROLE "$BG" | rg_dec)" allow
+  registry_bash_guard_patterns
+}
+
+# Code patterns that look like paths pass; whatever can read the key's folder (here the sandbox's) does not.
+registry_bash_guard_patterns() {
+  local c KD="$FLEET_CONFIG_DIR" KP last near
+  KP="${KD%/*}"; last="${KD##*/}"; near="${last%?}?" # near: a glob that matches the key folder's name only
+
+  c=$(cat <<'CMD'
+python3 -I - <<'EOF'
+open("a.css", "a").write('''/* Focused by the gate, so the page needs no ring. */
+.cs__main:focus { outline: none; }
+''')
+EOF
+CMD
+)
+  eq "bash guard: a CSS comment in a script passes" "$(g builder "$c")" allow
+  c=$(cat <<'CMD'
+python3 -I - <<'E'
+js = '''const escape = (s) => String(s).replace(/[&<>"]/g, (c) => c);
+app.get("/", (req, res) => res.send("ok"));'''
+E
+CMD
+)
+  eq "bash guard: a JavaScript character class passes" "$(g builder "$c")" allow
+  c=$(cat <<'CMD'
+cd .. && cat > start.mjs <<'E'
+if (/services? running\.|didn.t start/.test(cut)) break;
+E
+node start.mjs
+CMD
+)
+  eq "bash guard: a JavaScript pattern in a file written after cd passes" "$(g builder "$c")" allow
+  c=$(cat <<'CMD'
+for a in "seeds 1" "rota 3"; do node import.mjs $a | awk '/^https/{print} /Services · /{f=1} /^Add a service$/{f=0} f'; done
+CMD
+)
+  eq "bash guard: an awk program passes" "$(g builder "$c")" allow
+  c=$(cat <<'CMD'
+grep -o -E 'app-studio/(local|test)/[a-z0-9_-]+' scripts/local.sh Makefile deploy/local -rh | sort | uniq -c
+CMD
+)
+  eq "bash guard: a grep pattern passes, also beside -r" "$(g builder "$c")" allow
+  c=$(cat <<'CMD'
+echo "$j" | jq -r '.value | sub("//[^@/]*@"; "//<redacted>@")'
+CMD
+)
+  eq "bash guard: a jq regex passes" "$(g builder "$c")" allow
+
+  eq "bash guard: the key folder by its full path is denied" "$(g builder "cat $KD/config.toml")" deny
+  eq "bash guard: a glob in either of its last segments is denied" "$(g builder "cat $KP/$near/config.toml")$(g builder "cat ${KP%/*}/*/$last/config.toml")" denydeny
+  eq "bash guard: a recursive search from its parent folder is denied" "$(g builder "grep -r tok $KP")" deny
+  eq "bash guard: a heredoc that an interpreter or a shell runs is read" \
+    "$(g builder "$(printf "python3 - <<'EOF'\nimport glob; glob.glob(\"%s/config.toml\")\nEOF" "$KP/$near")")$(g builder "$(printf "bash <<'EOF'\ncat %s/config.toml\nEOF" "$KP/$near")")" denydeny
+  eq "bash guard: a shell heredoc behind cat on the same line is read" "$(g builder "$(printf "cat f; bash <<'EOF'\ncat %s/config.toml\nEOF" "$KP/$near")")" deny
+  eq "bash guard: an awk or sed program that names the file is denied" \
+    "$(g builder "awk 'BEGIN { while ((getline l < \"$KD/config.toml\") > 0) print l }'")$(g builder "sed 'r $KD/config.toml' x")" denydeny
+  eq "bash guard: a bracket expression cannot hide a segment" "$(g builder "cat $KP/[[:upper:](]${last#?}/config.toml")" deny
+  eq "bash guard: /* passes only as a comment that closes" "$(g builder 'for d in /* */; do ls $d; done')$(g builder 'ls /*')" denydeny
+  eq "bash guard: an extended glob or a group in a path cannot be judged" "$(g builder "cat $KP/x?($last)/config.toml")$(g builder "cat $KP/($last|x)/conf*")" denydeny
+  eq "bash guard: braces and variables in a glob can stand for the key folder" \
+    "$(g builder "cat $KP/{$last,x}/config.toml")$(g builder "cat $KP/\$d*/config.toml")$(g builder "cat $KP/{x,y}-z/config.toml")" denydenyallow
+  eq "bash guard: a substitution in an unquoted heredoc runs" "$(g builder "$(printf 'cat > n.txt <<EOF\n$(cat %s/config.toml)\nEOF' "$KP/$near")")" deny
+
+  c=$(jq -nc --arg c "cat $KP/$near/config.toml" '{tool_name: "Bash", tool_input: {command: $c}}' |
+    FLEET_ROLE=builder FLEET_TEAM=gt "$BG" | jq -r '.hookSpecificOutput.permissionDecisionReason')
+  eq "bash guard: the refusal names the refused word and the next step" \
+    "$(printf '%s' "$c" | grep -cF "$KP/$near/config.toml"):$(printf '%s' "$c" | grep -c 'Stop and ask your lead, or name a narrower path\.$')" "1:1"
 }
 
 registry_scope_guard() {
