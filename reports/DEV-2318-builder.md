@@ -1,9 +1,10 @@
 # DEV-2318 builder report
 
-Verdict: H1 to H10 fixed. PASS on the registry area (120 passed, 0 failed, bash 5.3) and on
-`shellcheck --severity=error`. UNVERIFIED here: the test suite under bash 3.2 (CI `bash32`).
+Verdict: H1 to H10 fixed. PASS on the registry area (120 passed, 0 failed) under bash 5.3 and under `/bin/bash` 3.2,
+and on `shellcheck --severity=error`. CI `bash32` only runs `bash -n`, so the 3.2 behaviour was run here.
 
-Command, run from `plugins/developer/skills/fleet`: `bash scripts/test/run.sh registry`
+Commands, run from `plugins/developer/skills/fleet`: `bash scripts/test/run.sh registry`, and the same with
+`PATH="/bin:$PATH" /bin/bash`. The guard did not refuse the 3.2 run.
 
 ## The rule
 

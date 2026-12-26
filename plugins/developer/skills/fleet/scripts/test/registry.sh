@@ -212,8 +212,10 @@ CMD
   eq "bash guard: a bracket expression cannot hide a segment" "$(g builder "cat $KP/[[:upper:](]${last#?}/config.toml")" deny
   eq "bash guard: /* passes only as a comment that closes" "$(g builder 'for d in /* */; do ls $d; done')$(g builder 'ls /*')" denydeny
   eq "bash guard: an extended glob or a group in a path cannot be judged" "$(g builder "cat $KP/x?($last)/config.toml")$(g builder "cat $KP/($last|x)/conf*")" denydeny
+  # Commands with braces are built in a variable: bash 3.2 expands a brace inside a quoted $(...).
+  local b1="cat $KP/{$last,x}/config.toml" b2="cat $KP/{x,y}-z/config.toml"
   eq "bash guard: braces and variables in a glob can stand for the key folder" \
-    "$(g builder "cat $KP/{$last,x}/config.toml")$(g builder "cat $KP/\$d*/config.toml")$(g builder "cat $KP/{x,y}-z/config.toml")" denydenydeny
+    "$(g builder "$b1")$(g builder "cat $KP/\$d*/config.toml")$(g builder "$b2")" denydenydeny
 
   # A glob in the first segment, then something only the shell can resolve: the segments after it cannot be lined up.
   local first="${KD#/}" top mid="${KP#/*/}"
@@ -221,7 +223,8 @@ CMD
   eq "bash guard: a substitution glued to a glob word cannot be judged" \
     "$(g builder "cat $top/$mid/${last%?}\$(echo ${last#"${last%?}"})/config.toml")" deny
   eq "bash guard: nor can a variable, which may be empty" "$(g builder "e=; cat $top/\$e/${KD#/*/}/config.toml")" deny
-  eq "bash guard: nor an empty brace alternative" "$(g builder "cat $top/{,zz}/${KD#/*/}/config.toml")" deny
+  local b3="cat $top/{,zz}/${KD#/*/}/config.toml"
+  eq "bash guard: nor an empty brace alternative" "$(g builder "$b3")" deny
   eq "bash guard: nor a group glued inside a segment, or a zsh number range" \
     "$(g builder "cat $top/$mid/${last%??}(${last#"${last%??}"}|zz)/config.toml")$(g builder "cat $top/$mid/${last%?}<->/config.toml")" denydeny
   eq "bash guard: a bracket with a blank cannot be judged, also behind another bracket" \
