@@ -153,9 +153,13 @@ done
 # A glob that can reach it, read on the command flattened as for the other rules (quotes and backslashes deleted):
 # quoted text counts, since bash -c, sh -c, eval, an interpreter or a shell reading stdin expands it. One body is left
 # out: that of a heredoc whose command is cat or tee (after any `cd x &&`, `cd x;` or `VAR=y;`) on a line that neither
-# pipes on nor sits in $(...), `...` or a process substitution, the write-a-file shape. The lines after <<WORD,
+# pipes on, goes on to the next line (a closing backslash) nor sits in $(...), `...` or a process substitution, the
+# write-a-file shape. The lines after <<WORD,
 # <<'WORD' or <<-WORD up to WORD go. With an unquoted WORD the shell runs substitutions, so the body is read from the
-# first line that holds $( or a backtick. A body fed to anything else is read.
+# first line that holds $( or a backtick. A body fed to anything else is read, and so is one whose delimiter is not the
+# whole word or whose operator stands behind a "#".
+# M marks what a later step would hide: here a backslash or a quoted "]" inside a bracket, before both are deleted.
+M=$'\001'
 globtext="$(printf '%s\n' "$cmd" | awk '
   inb { t = $0; if (strip) sub(/^\t+/, "", t); if (t == word) { inb = 0; next }
     if (expands && $0 ~ /\$\(|`/) code = 1
@@ -163,78 +167,87 @@ globtext="$(printf '%s\n' "$cmd" | awk '
     next }
   { print
     if ($0 ~ /^[[:space:]]*((cd[[:space:]]+[^;&|]*(&&|;)|[A-Za-z_][A-Za-z0-9_]*=[^;&|[:space:]]*[[:space:]]*;)[[:space:]]*)*([^[:space:];&|]*\/)?(cat|tee)[[:space:]][^;&]*<</ &&
-      $0 !~ /[|`]|\$\(|[<>]\(/ && match($0, /(^|[^<])<<-?[[:space:]]*["\047]?[A-Za-z_][A-Za-z0-9_]*["\047]?/)) {
-      m = substr($0, RSTART, RLENGTH); sub(/^[^<]*<</, "", m); strip = (m ~ /^-/); sub(/^-?[[:space:]]*/, "", m)
-      expands = (m !~ /["\047]/); gsub(/["\047]/, "", m)
-      word = m; inb = 1; code = 0 } }' | tr -d "\"'\\\\")"
-# M marks a word that cannot be judged segment by segment: it keeps the fixed-part rule.
-M=$'\001'
-re_var='\$(\{[^{}/]*\}|[A-Za-z_][A-Za-z0-9_]*|[0-9@#?*!-])'
-re_brace='\{[^{}/]*(,|\.\.)[^{}/]*\}'
-re_dots='\{([^{}]*,)?\.+(,[^{}]*)?\}'
-# fixed_reaches <pattern>: the text before the first pattern character, as a folder, is the key's folder or above it.
-fixed_reaches() {
-  local f="${1%%[*?[\{]*}"
-  f="${f%/*}"
-  at_or_above "${f:-/}"
+      $0 !~ /[|`]|\$\(|[<>]\(|\\$/ && match($0, /(^|[^<])<</) && index(substr($0, 1, RSTART), "#") == 0) {
+      m = substr($0, RSTART + RLENGTH)
+      if (match(m, /^-?[[:space:]]*["\047]?[A-Za-z_][A-Za-z0-9_]*["\047]?/) && substr(m, RLENGTH + 1) ~ /^([[:space:];&<>()]|$)/) {
+        m = substr(m, 1, RLENGTH); strip = (m ~ /^-/); sub(/^-?[[:space:]]*/, "", m)
+        expands = (m !~ /["\047]/); gsub(/["\047]/, "", m)
+        word = m; inb = 1; code = 0 } } }' |
+  LC_ALL=C sed -E "s/(\[[!^]?\]?(\[[:=.][^]/[:space:]]*[:=.]\]|[^]/[:space:]])*)(\\\\|[\"']\][\"'])/\1$M\3/g" | tr -d "\"'\\\\")"
+# A word is matched segment by segment only when it is plain text, "*", "?" and closed brackets. Every other word keeps
+# the fixed-part rule: the text before its first pattern character, as a folder, is the key's folder or above it.
+# M also marks, before the split on the shell's separators, what the split would hide.
+re_open='\[[!^]?\]?[^]/]*$' # a bracket left open by a blank or a separator; one cut by a slash is plain text to bash
+klex="$(lexnorm "$kdir")" # normalised and lower-cased once: the words are compared with nocasematch
+IFS=/ read -r -a key1 <<<"${klex#/}"
+IFS=/ read -r -a key2 <<<"${kreal#/}"
+# plain <pattern>: nothing in it that only the shell can resolve (substitution, variable, brace list or range, "..").
+plain() {
+  case "$1" in *"$M"* | *'$'* | *'`'* | *'{'*,* | *..*) return 1 ;; esac
+  [[ ! $1 =~ $re_open ]]
 }
-# glob_reaches <absolute pattern>: the pattern can match the key's folder, a folder above it or something inside it.
-# Its segments are matched against the folder's, one by one: one that cannot match ends it. What cannot be judged so
-# (an extended glob, "..", braces cut by a slash, a dot pattern that matches "..") keeps the fixed-part rule.
-glob_reaches() {
-  local p s o c k j
-  local -a seg key
-  case "$1" in *"$M"*) fixed_reaches "$1"; return ;; esac
-  p="$(printf '%s' "$1" | LC_ALL=C tr ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz)"
-  while [[ $p =~ $re_var ]]; do s="${BASH_REMATCH[0]}"; p=${p/"$s"/*}; done
-  if [[ $p =~ $re_dots ]]; then fixed_reaches "$1"; return; fi
-  while [[ $p =~ $re_brace ]]; do s="${BASH_REMATCH[0]}"; p=${p/"$s"/*}; done
-  case "$p" in *..*) fixed_reaches "$1"; return ;; esac
-  IFS=/ read -r -a seg <<<"$p"
-  # shellcheck disable=SC2053 # $s is the pattern
-  for s in ${seg[@]+"${seg[@]}"}; do
-    o="${s//[^\{]/}"; c="${s//[^\}]/}"
-    [ "${#o}" = "${#c}" ] || { fixed_reaches "$1"; return; }
-    case "$s" in .?*) if [[ .. == $s ]]; then fixed_reaches "$1"; return; fi ;; esac
+fixed_reaches() {
+  local f="${1%%[*?[\{]*}" acc="" s IFS=/
+  for s in ${f%/*}; do
+    case "$s" in "" | .) ;; ..) acc="${acc%/*}" ;; *) acc="$acc/$s" ;; esac
   done
-  # shellcheck disable=SC2053 # $s is the pattern
-  for k in "$(lexnorm "$kdir")" "$kreal"; do
-    IFS=/ read -r -a key <<<"${k#/}"
-    j=0
-    for s in ${seg[@]+"${seg[@]}"}; do
-      case "$s" in "" | .) continue ;; esac
-      [ "$j" -lt "${#key[@]}" ] || break
-      case "$s" in *'**'*) return 0 ;; esac
-      [[ ${key[$j]} == $s ]] || continue 2
-      j=$((j + 1))
-    done
-    return 0
-  done
+  [ -n "$acc" ] || return 0
+  case "$klex/" in "$acc"/*) return 0 ;; esac
+  case "$kreal/" in "$acc"/*) return 0 ;; esac
   return 1
 }
-# Before the split on the shell's separators: a closed bracket expression with no blank or slash in it is one "?"
-# (splitting or lower-casing inside it would hide the rest of the word); a bracket glued to a word with a blank in it,
-# and a pattern character followed by "(" (an extended glob), are marked. A group after a slash in an absolute path
-# with a pattern behind it (zsh: /a/(b|c)/d*) is cut to a marked "?".
-# shellcheck disable=SC2207 # split into words on purpose; set -f is on
-words=($(printf '%s' "$globtext" | LC_ALL=C sed -E \
-  -e "s#(^|[[:space:]])((~|\\\$HOME|\\\$\{HOME\})?/([^[:space:]()]*/)?)\([^[:space:]]*\)[^[:space:]]*[*?[{][^[:space:]]*#\1\2?$M#g" \
-  -e "s/([^][[:space:];&|()<>])\[([^]/]*[[:space:]][^]/]*)\]/\1?$M/g" \
-  -e 's/\[[!^]?\]?(\[[:=.][^]/[:space:]]*[:=.]\]|[^]/[:space:]])*\]/?/g' \
-  -e "s/([*?{@+!])\(/\1$M/g" | tr ';&|()<>`' '        '))
-# The bare word /* is a C or CSS comment opener when a later word closes it, unless something could walk what it names.
-close=-1; i=0
-for w in ${words[@]+"${words[@]}"}; do [ "$w" != '*/' ] || close=$i; i=$((i + 1)); done
-prev=""; i=-1
-for w in ${words[@]+"${words[@]}"}; do
-  i=$((i + 1)); before="$prev"; prev="$w"
-  case "$w" in *[*?[{]*) ;; *) continue ;; esac
+# along <folder name>...: the word's segments (seg) can match these names in turn, up to the shorter of the two.
+along() {
+  local s
+  # shellcheck disable=SC2053 # $s is the pattern
+  for s in ${seg[@]+"${seg[@]}"}; do
+    case "$s" in "" | .) continue ;; esac
+    [ $# -gt 0 ] || break
+    case "$s" in *'**'*) return 0 ;; esac
+    [[ $1 == $s ]] || return 1
+    shift
+  done
+}
+# glob_reaches <absolute pattern>: it can match the key's folder, a folder above it or something inside it.
+glob_reaches() {
+  local s IFS=/
+  local -a seg
+  plain "$1" || { fixed_reaches "$1"; return; }
+  # shellcheck disable=SC2206 # split on "/" on purpose; set -f is on
+  seg=($1)
+  # shellcheck disable=SC2053 # $s is the pattern
+  for s in ${seg[@]+"${seg[@]}"}; do
+    case "$s" in .?*) if [[ .. == $s ]]; then fixed_reaches "$1"; return; fi ;; esac # a dot pattern that matches ".."
+  done
+  along ${key1[@]+"${key1[@]}"} || along ${key2[@]+"${key2[@]}"}
+}
+# The sed edits only add to the words the split makes, so a word that is not plain is judged as if never edited:
+#   - a group after a slash in an absolute path with a pattern behind it (zsh: /a/(b|c)/d*) adds the word /a/?M;
+#   - a closed bracket with no blank, slash, "$" or backtick in it is the one exception: it becomes "?";
+#   - a "(" or a zsh number range <1-9> glued to a word marks it.
+# awk then keeps each glob word once. The bare word /* is left out where it is a C or CSS comment opener: a later word
+# closes it, and nothing could walk what it names.
+for w in $(printf '%s' "$globtext" | LC_ALL=C sed -E \
+  -e "s#(^|[[:space:]])((~|\\\$\{?(HOME|XDG_CONFIG_HOME)\}?)?/([^[:space:]();&<>]*/)?)(\([^[:space:];&<>]*\)[^[:space:];&<>]*[*?[{])#\1\2?$M \2\6#g" \
+  -e "s/\[[!^]?\]?(\[[:=.][^]/[:space:]]*[:=.]\]|[^][/[:space:]\$\`$M]|\[[^]:=./[:space:]\$\`$M])*\]/?/g" \
+  -e "s/([^[:space:];&|()<>])\(/\1$M(/g" \
+  -e "s/([^[:space:];&|()<>])<([0-9]*-[0-9]*>)/\1$M<\2/g" | tr ';&|()<>' '       ' |
+  LC_ALL=C awk -v walk="$recursive" '
+    { for (i = 1; i <= NF; i++) word[++n] = $i }
+    END {
+      for (i = 1; i <= n; i++) if (word[i] == "*/") close_at = i
+      for (i = 1; i <= n; i++) {
+        w = word[i]; p = word[i - 1]
+        if (w !~ /[*?{]|\[/) continue
+        if (w == "/*" && close_at > i && walk != "true" && p != "cd" && p != "pushd" && p != "in") continue
+        if (!(w in seen)) { seen[w] = 1; print w }
+      }
+    }'); do
   word_path "$w"; t="$WP"
   [ -n "$t" ] || continue
-  if [ "$w" = '/*' ] && [ "$close" -gt "$i" ] && ! $recursive; then
-    case "$before" in cd | pushd | in) ;; *) continue ;; esac
-  fi
-  if glob_reaches "$t"; then deny "fleet bash guard: ${w//$M/(} can reach the Linear key's directory. $next"; fi
+  shopt -s nocasematch
+  if glob_reaches "$t"; then deny "fleet bash guard: ${w//$M/} can reach the Linear key's directory. $next"; fi
+  shopt -u nocasematch
 done
 set +f
 

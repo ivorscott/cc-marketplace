@@ -1,42 +1,53 @@
 # DEV-2318 builder report
 
-Verdict: PASS on the registry area (111 passed, 0 failed) and on `shellcheck --severity=error`. Full suite: CI.
+Verdict: H1 to H10 fixed. PASS on the registry area (120 passed, 0 failed, bash 5.3) and on
+`shellcheck --severity=error`. UNVERIFIED here: the test suite under bash 3.2 (CI `bash32`).
 
 Command, run from `plugins/developer/skills/fleet`: `bash scripts/test/run.sh registry`
 
-## Before the change (new cases, old guard): 101 passed, 9 failed
+## The rule
 
-```
-FAIL bash guard: a CSS comment in a script passes (got 'deny', want 'allow')
-FAIL bash guard: a JavaScript character class passes (got 'deny', want 'allow')
-FAIL bash guard: a JavaScript pattern in a file written after cd passes (got 'deny', want 'allow')
-FAIL bash guard: an awk program passes (got 'deny', want 'allow')
-FAIL bash guard: a grep pattern passes, also beside -r (got 'deny', want 'allow')
-FAIL bash guard: a jq regex passes (got 'deny', want 'allow')
-FAIL bash guard: a shell heredoc behind cat on the same line is read (got 'allow', want 'deny')
-FAIL bash guard: a substitution in an unquoted heredoc runs (got 'allow', want 'deny')
-FAIL bash guard: the refusal names the refused word and the next step (got '1:0', want '1:1')
-```
+A word is matched segment by segment only when it is plain text, `*`, `?` and closed brackets. Every other word keeps
+the fixed-part rule of main. Edits to the words before the split only add to them; the one rewrite is a closed bracket.
 
-Added after this run: the braces and variables case, and the path-group half of the extended glob case.
+## Test runs
 
-## After: 111 passed, 0 failed
+| Guard | Cases | Result |
+|---|---|---|
+| main | first round of new cases | 101 passed, 9 failed |
+| 3177a3a | H1 to H6 cases | 110 passed, 7 failed |
+| mid-change, without H8 to H10 | H8 to H10 cases | 3 failed: backslash, delimiter, hash sign |
+| this head | all | 120 passed, 0 failed |
 
-`shellcheck --severity=error` on the guard and `test/registry.sh`: exit 0. The warnings left on the guard were there before.
+All five shapes of the issue pass, and so does the jq case. No test was dropped.
 
-## Beyond the plan
+## Time (H7), `/bin/bash` 3.2, different absolute glob words that do not match, three runs each
 
-- A group in an absolute path with a pattern behind it (zsh `/a/(b|c)/d*`) keeps the old refusal. Segment matching would
-  have passed it.
+| Words | main | this head |
+|---|---|---|
+| 1000 | 13.4, 11.6, 12.1 s | 6.8, 6.8, 5.5 s |
+| 3000 | 38.4, 40.2, 36.5 s | 23.2, 17.6, 16.7 s |
 
-## Left as before
+Load average about 5. The hook limit is 10 s: at 3000 words both guards are still over it, and a hook that times out
+does not block.
 
-- A lone regex such as `/[a-z]{3,}/` in a script that an interpreter runs is still refused: it can match any folder name.
+## Added to the lead's instructions
 
-## Refusals by the installed guard (5.0.18), none reworded
+- A quoted `]` inside a bracket marks its word, as a backslash does (same hole as H8).
+- A zsh number range (`<1-9>`) glued to a word marks it.
+- The path-group rule from the first round stays, now adding a word instead of cutting the original one (the cut could
+  swallow text after a `;`).
 
-- A read-only search of the test files that named the config folder variable. Not run again; the change did not need it.
-- A patch script sent through Bash, because its text named the key file. It should not have gone through Bash. The change
-  was made with Edit instead, as the instructions ask.
+## Refused again, as on main
+
+A code pattern in an absolute word that holds `$`, a brace with a comma (`{30,}`), or a glued `(`, when the script is
+run or the word is not in a `cat`/`tee` heredoc body.
+
+## Refusals by the installed guards, none reworded
+
+- Bash guard (5.0.18): a read-only search of the test files that named the config folder variable. Not run again.
+- Bash guard: a patch script sent through Bash, because its text named the key file. Made with Edit instead.
+- Scope guard: a Write of the timing script to the session scratchpad. Written inside the worktree, not committed,
+  removed after the runs.
 
 No installs.

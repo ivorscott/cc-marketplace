@@ -213,7 +213,27 @@ CMD
   eq "bash guard: /* passes only as a comment that closes" "$(g builder 'for d in /* */; do ls $d; done')$(g builder 'ls /*')" denydeny
   eq "bash guard: an extended glob or a group in a path cannot be judged" "$(g builder "cat $KP/x?($last)/config.toml")$(g builder "cat $KP/($last|x)/conf*")" denydeny
   eq "bash guard: braces and variables in a glob can stand for the key folder" \
-    "$(g builder "cat $KP/{$last,x}/config.toml")$(g builder "cat $KP/\$d*/config.toml")$(g builder "cat $KP/{x,y}-z/config.toml")" denydenyallow
+    "$(g builder "cat $KP/{$last,x}/config.toml")$(g builder "cat $KP/\$d*/config.toml")$(g builder "cat $KP/{x,y}-z/config.toml")" denydenydeny
+
+  # A glob in the first segment, then something only the shell can resolve: the segments after it cannot be lined up.
+  local first="${KD#/}" top mid="${KP#/*/}"
+  first="${first%%/*}"; top="/${first%?}?"
+  eq "bash guard: a substitution glued to a glob word cannot be judged" \
+    "$(g builder "cat $top/$mid/${last%?}\$(echo ${last#"${last%?}"})/config.toml")" deny
+  eq "bash guard: nor can a variable, which may be empty" "$(g builder "e=; cat $top/\$e/${KD#/*/}/config.toml")" deny
+  eq "bash guard: nor an empty brace alternative" "$(g builder "cat $top/{,zz}/${KD#/*/}/config.toml")" deny
+  eq "bash guard: nor a group glued inside a segment, or a zsh number range" \
+    "$(g builder "cat $top/$mid/${last%??}(${last#"${last%??}"}|zz)/config.toml")$(g builder "cat $top/$mid/${last%?}<->/config.toml")" denydeny
+  eq "bash guard: a bracket with a blank cannot be judged, also behind another bracket" \
+    "$(g builder "cat $KP/[${last:0:1}][' '${last:1:1}]*/config.toml")" deny
+  eq "bash guard: a heredoc opener continued on the next line is read" \
+    "$(g builder "$(printf "cd /tmp && cat <<'E' \\\\\n| bash\ncat %s/config.toml\nE" "$KP/$near")")" deny
+  eq "bash guard: a bracket with a backslash cannot be judged" \
+    "$(g builder "cat $KP/[${last:0:1}\\]]${last:1}*/config.toml")" deny
+  eq "bash guard: a heredoc delimiter is the whole word" \
+    "$(g builder "$(printf "cd /tmp && cat <<E-N\nx\nE-N\ncat %s/config.toml" "$KP/$near")")" deny
+  eq "bash guard: a heredoc operator behind a hash sign starts no text" \
+    "$(g builder "$(printf "cd /tmp && cat n # <<E\ncat %s/config.toml" "$KP/$near")")" deny
   eq "bash guard: a substitution in an unquoted heredoc runs" "$(g builder "$(printf 'cat > n.txt <<EOF\n$(cat %s/config.toml)\nEOF' "$KP/$near")")" deny
 
   c=$(jq -nc --arg c "cat $KP/$near/config.toml" '{tool_name: "Bash", tool_input: {command: $c}}' |
